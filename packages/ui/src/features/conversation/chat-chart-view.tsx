@@ -4,9 +4,20 @@ import type { DashboardSparkline } from "@openbot/contracts/ipc";
 import type { JSX } from "@solidjs/web";
 import { createContext, type ParentProps, useContext } from "solid-js";
 
-export type ChatChartFit = Readonly<{ height: number; legend: boolean; narrow: boolean; externalTable?: boolean }>;
+export type ChatChartFit = Readonly<{
+  height: number;
+  legend: boolean;
+  narrow: boolean;
+  externalTable?: boolean;
+  spreadLabels?: boolean;
+}>;
 
-export type ChatChartViewProps = Readonly<{ spec: ChatChartSpec; title: string; fit?: ChatChartFit | undefined }>;
+export type ChatChartViewProps = Readonly<{
+  spec: ChatChartSpec;
+  title: string;
+  fit?: ChatChartFit | undefined;
+  takeArrival?: (() => boolean) | undefined;
+}>;
 
 export type ChatChartView = (props: ChatChartViewProps) => JSX.Element;
 

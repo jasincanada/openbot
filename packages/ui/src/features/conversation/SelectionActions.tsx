@@ -121,8 +121,8 @@ export function MessageSelectionActions(props: {
   const [documentHolds, setDocumentHolds] = createSignal(true);
   let lastContextKey: string | undefined;
 
-  const clearSelection = () => {
-    if (!selection()) return;
+  const clearSelection = (active = selection()) => {
+    if (!active) return;
     setSelection(null);
     clearPersistentHighlight();
   };
@@ -155,17 +155,10 @@ export function MessageSelectionActions(props: {
   };
 
   createEffect(
-    () => props.contextKey,
-    (contextKey) => {
-      if (lastContextKey !== undefined && contextKey !== lastContextKey) clearSelection();
+    () => ({ contextKey: props.contextKey, disabled: props.disabled, active: selection() }),
+    ({ contextKey, disabled, active }) => {
+      if (disabled || (lastContextKey !== undefined && contextKey !== lastContextKey)) clearSelection(active);
       lastContextKey = contextKey;
-    },
-  );
-
-  createEffect(
-    () => props.disabled && selection(),
-    (active) => {
-      if (active) clearSelection();
     },
   );
 
@@ -676,6 +669,12 @@ function lineBreaks(value: string): number {
 function rangeIntersectsInteractiveContent(range: Range, root: HTMLElement): boolean {
   return Array.from(root.querySelectorAll(INTERACTIVE_SELECTOR)).some((element) => {
     if (element.matches(SELECTABLE_INLINE_SELECTOR)) return false;
+    if (
+      root.matches(MESSAGE_TEXT_SELECTOR) &&
+      element.matches(".message-citation, .message-citation-mark, .message-reference-chip") &&
+      !element.contains(range.commonAncestorContainer)
+    )
+      return false;
     try {
       return range.intersectsNode(element);
     } catch {

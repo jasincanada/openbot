@@ -70,10 +70,26 @@ export interface HostTruthSourceStore {
   readonly copy: (hostId: string) => Effect.Effect<void>;
 }
 
+interface HostTruthSourceSessions {
+  readonly cached: (
+    hostId: string,
+    sessionId: string,
+    now: number,
+  ) => Effect.Effect<Valid<HostTruthSessionAnswer> | null>;
+  readonly keep: (
+    hostId: string,
+    sessionId: string,
+    answer: Valid<HostTruthSessionAnswer>,
+    cachedAt: number,
+  ) => Effect.Effect<void>;
+  readonly count: (kind: string, now: number) => void;
+}
+
 export interface HostTruthSourceOptions {
   readonly repair: (hostId: string, now: number) => Effect.Effect<void>;
   readonly schedule: ((work: Effect.Effect<void>) => void) | null;
   readonly cache?: TruthAnswerCache;
+  readonly sessions?: HostTruthSourceSessions | undefined;
 }
 
 const Role = Schema.Literals(["owner", "admin", "member"]);
@@ -158,7 +174,7 @@ function needsRepair(state: string): boolean {
   return state === "unsynced" || state === "stale";
 }
 
-function hostTruthSourceOn(bindings: HostTruthSourceBindings): boolean {
+export function hostTruthSourceOn(bindings: HostTruthSourceBindings): boolean {
   return (
     hostTruthSource(bindings) !== "d1" &&
     bindings.HOST_TRUTH_MODE?.trim() === "read" &&
@@ -175,12 +191,13 @@ export function hostTruthSourceStore(
   if (!namespace || !hostTruthSourceOn(bindings)) return null;
   const cache = options.cache ?? sharedCache;
   const stub = (hostId: string) => namespace.get(namespace.idFromName(hostId));
-  const keep = (key: string, value: unknown, now: number): Effect.Effect<void> => {
-    const stored = cache.put(key, JSON.stringify(value), now);
-    if (!options.schedule) return stored;
-    options.schedule(stored);
+  const later = (work: Effect.Effect<void>): Effect.Effect<void> => {
+    if (!options.schedule) return work;
+    options.schedule(work);
     return Effect.void;
   };
+  const keep = (key: string, value: unknown, now: number): Effect.Effect<void> =>
+    later(cache.put(key, JSON.stringify(value), now));
 
   const ask = Effect.fn("HostTruthSource.ask")(function* <A extends { readonly state: string }>(
     hostId: string,
@@ -252,16 +269,28 @@ export function hostTruthSourceStore(
     return found ?? UNAVAILABLE;
   });
 
+  const sessions = options.sessions;
+
   const session = Effect.fn("HostTruthSource.session")(function* (
     hostId: string,
     sessionId: string,
     now: number,
   ): Effect.fn.Return<SourceSession> {
+    const local = sessions && !(yield* CheckingLiveCredential) ? sessions : null;
+    const cached = local ? yield* local.cached(hostId, sessionId, now) : null;
+    if (local && cached && cached.session.expires_at > now) {
+      local.count("open.session.cached", now);
+      return cached;
+    }
     const reply = yield* ask<HostTruthSessionAnswer>(
       hostId,
       now,
       async () => await stub(hostId).readTruthSession(sessionId, now),
     );
+    if (local) {
+      local.count("open.session.read", now);
+      if (reply.state === "valid") yield* later(local.keep(hostId, sessionId, reply, now));
+    }
     return yield* settleSession(hostId, sessionId, reply, now);
   });
 

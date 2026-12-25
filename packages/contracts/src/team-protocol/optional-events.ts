@@ -4,11 +4,18 @@ import { type AgentColorsEvent, agentColorsEvent } from "./agent-colors-v1";
 import { type AgentHiddenEvent, agentHiddenEvent } from "./agent-hidden-v1";
 import { type AgentNotificationLevelsEvent, agentNotificationLevelsEvent } from "./agent-notification-levels-v1";
 import { type AgentSessionSettingsEvent, agentSessionSettingsEvent } from "./agent-session-settings-v1";
+import {
+  type AgentTaskConversationChangeEvent,
+  agentTaskConversationChangeEvent,
+  splitAgentTaskConversationChange,
+} from "./agent-task-conversation-changes-v1";
+import { type AgentTaskStepEvent, agentTaskStepEvent } from "./agent-task-steps-v1";
 import { withAgentTaskEventUiBlocks } from "./agent-task-ui-blocks-v1";
 import { type AgentTasksEvent, agentTasksEvent } from "./agent-tasks-v1";
 import { type AgentThreadReadsEvent, agentThreadReadsEvent } from "./agent-thread-reads-events-v1";
 import { type AgentThreadRequestsEvent, agentThreadRequestsEvent } from "./agent-thread-requests-events-v1";
 import { type AgentVoicesEvent, agentVoicesEvent } from "./agent-voices-v1";
+import { type AgentWaitsInvalidatedEvent, agentWaitsInvalidatedEvent } from "./agent-waits-events-v1";
 import { type BrowserElementNotesEvent, browserElementNotesEvent } from "./browser-element-notes-v1";
 import { type BrowserHttpSignInEvent, browserHttpSignInEvent } from "./browser-http-sign-in-v1";
 import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-page-state-v1";
@@ -40,6 +47,7 @@ import { type HostRestartEvent, hostRestartEvent } from "./host-update-v1";
 import { type LibraryFoldersEvent, libraryFoldersEvent } from "./library-folders-events-v1";
 import { type LiveVoiceEvent, liveVoiceEvent } from "./live-voice-v1";
 import { type MachineAlertEvent, machineAlertEvent } from "./machine-resources-v1";
+import { type McpServersEvent, mcpServersEvent } from "./mcp-servers-events-v1";
 import { type MessagePinsEvent, messagePinsEvent } from "./message-pins-v1";
 import { type ModelSwitchErrorEvent, modelSwitchErrorEvent } from "./model-switch-error-v1";
 import { type NearWalletEvent, nearWalletEvent } from "./near-wallet-v1";
@@ -89,6 +97,9 @@ export type OptionalTeamEvent =
   | BrowserProfilesEvent
   | BrowserUserControlEvent
   | AgentTasksEvent
+  | AgentTaskConversationChangeEvent
+  | AgentTaskStepEvent
+  | AgentWaitsInvalidatedEvent
   | ChannelEvent
   | DashboardEvent
   | DashboardPagesEvent
@@ -101,6 +112,7 @@ export type OptionalTeamEvent =
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
   | MachineAlertEvent
+  | McpServersEvent
   | MessagePinsEvent
   | ModelSwitchErrorEvent
   | UsageLimitReachedEvent
@@ -133,6 +145,12 @@ export interface OptionalTeamEventOptions {
 }
 
 export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOptions): OptionalTeamEvent | null {
+  const changed = splitAgentTaskConversationChange(value);
+  if (changed) {
+    const conversation = optionalTeamEvent(changed.conversation, options);
+    if (conversation?.type !== "agent-task-conversation") throw new Error("Invalid agent task conversation change.");
+    return agentTaskConversationChangeEvent(conversation, changed.change);
+  }
   const event =
     agentAccessEvent(value) ??
     agentColorsEvent(value) ??
@@ -152,6 +170,8 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     browserProfilesEvent(value) ??
     browserUserControlEvent(value) ??
     (options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value)) ??
+    agentTaskStepEvent(value) ??
+    agentWaitsInvalidatedEvent(value) ??
     channelEvent(value) ??
     dashboardEvent(value) ??
     dashboardPagesEvent(value) ??
@@ -164,6 +184,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     liveVoiceEvent(value) ??
     geminiLiveVoiceEvent(value) ??
     machineAlertEvent(value) ??
+    mcpServersEvent(value) ??
     messagePinsEvent(value) ??
     modelSwitchErrorEvent(value) ??
     usageLimitReachedEvent(value) ??

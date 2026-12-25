@@ -54,7 +54,7 @@ export const messages = {
   "settings.iconAnimations.title": "Animazioni delle icone",
   "settings.iconAnimations.description": "Le icone rimbalzano quando passi il puntatore su un controllo.",
   "settings.startupAnimation.title": "Animazione di avvio",
-  "settings.startupAnimation.description": "Mostra l’animazione degli agenti mentre OpenBot si apre.",
+  "settings.startupAnimation.description": "Mostra un’animazione mentre OpenBot si apre.",
   "settings.logoColor.title": "Colore del logo OpenBot",
   "settings.logoColor.description": "Appare nel Dock, nella barra delle applicazioni e nella Dynamic Island.",
   "settings.logoColor.buildNote":
@@ -91,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Lo sfondo non è stato salvato.",
   "settings.chatBackdrop.removeFailed": "Lo sfondo non è stato rimosso.",
   "settings.chatColor.title": "Colore della chat",
-  "settings.chatColor.description": "Colora le bolle dei tuoi messaggi. Anche le persone sui tuoi server lo vedono.",
+  "settings.chatColor.description":
+    'Colora le bolle dei tuoi messaggi. Anche le persone sui tuoi server lo vedono. Con "Nessuno", le tue bolle possono prendere il colore dell\'agente.',
   "settings.chatColor.yours": "Il tuo colore della chat",
   "settings.chatColor.agentLabel": "Colore della chat di {name}",
   "settings.chatColor.none": "Nessuno",
@@ -111,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blu",
   "settings.bubbleStyle.title": "Le tue bolle",
   "settings.bubbleStyle.description":
-    "In una chat con un agente, le tue bolle prendono il colore dell'agente. Lo vedi solo tu.",
+    'In una chat con un agente, "Pieno" e "Tinta" usano il tuo colore della chat. Se è "Nessuno", usano il colore dell\'agente. Vedi questo stile solo tu.',
   "settings.bubbleStyle.solid": "Pieno",
   "settings.bubbleStyle.tint": "Tinta",
   "settings.bubbleStyle.classic": "Classico",
@@ -160,6 +161,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Usa",
   "settings.externalLinks.fallback.title": "Impossibile aprire {name}",
   "settings.externalLinks.fallback.description": "Il link si è aperto nel browser predefinito.",
+  "settings.linkSource.title": "Comunica ai siti che arrivi da OpenBot",
+  "settings.linkSource.description": "Aggiunge utm_source=openbot ai link web che apri da una chat.",
   "settings.sendShortcut.title": "Scorciatoia per inviare",
   "settings.sendShortcut.description":
     "Scegli i tasti per inviare un messaggio su questo dispositivo e in questo browser.",
@@ -179,7 +182,7 @@ export const messages = {
     "Mostra Reagisci, Rispondi e Altro accanto a un messaggio e l’ora tra i messaggi. Se disattivato, tutte le azioni e l’ora compaiono sotto ogni messaggio.",
   "settings.busyMessage.title": "Indirizza un agente mentre lavora",
   "settings.busyMessage.description":
-    "I nuovi messaggi entrano nel lavoro in corso dell’agente, senza passare dalla coda. Gli agenti che non ne sono capaci tengono i nuovi messaggi in coda.",
+    "I nuovi messaggi entrano nel lavoro in corso dell’agente, senza passare dalla coda. Gli agenti che non ne sono capaci tengono i nuovi messaggi in coda. Mentre l’agente lavora alla richiesta di un altro agente, il tuo messaggio resta in coda.",
   "settings.agentDefaults.title": "Predefiniti",
   "settings.agentDefaults.description":
     "Gli agenti seguono queste impostazioni, a meno che tu non le cambi per un agente.",
@@ -197,6 +200,56 @@ export const messages = {
   "settings.agentDefaults.setAllLabel": "Imposta {setting} per tutti gli agenti",
   "settings.agentDefaults.agentLabel": "{setting} per {agent}",
   "settings.agentDefaults.loadFailed": "Impossibile leggere gli agenti.",
+  "settings.agentModels.section": "Modelli",
+  "settings.agentModels.title": "Modello e impegno",
+  "settings.agentModels.inUse": {
+    one: "{count} modello in uso",
+    many: "{count} modelli in uso",
+    other: "{count} modelli in uso",
+  },
+  "settings.agentModels.agentLabel": "Modello di {name}",
+  "settings.agentModels.changeAll": "Cambia tutti",
+  "settings.agentModels.changeAllLabel": "Cambia il modello di più agenti",
+  "settings.agentModels.shown": {
+    one: "{count} agente mostrato",
+    many: "{count} agenti mostrati",
+    other: "{count} agenti mostrati",
+  },
+  "settings.agentModels.onModel": "Agenti su {model}",
+  "settings.agentModels.changeOnModel": "Cambia gli agenti su {model}",
+  "settings.agentModels.change": {
+    one: "Cambia {count} agente",
+    many: "Cambia {count} agenti",
+    other: "Cambia {count} agenti",
+  },
+  "settings.agentModels.newModel": "Nuovo modello",
+  "settings.agentModels.keepEffort": "Mantieni quello attuale",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa a {effort}, perché {model} non ha il suo livello di impegno attuale.",
+    many: "{count} agenti passano a {effort}, perché {model} non ha il loro livello di impegno attuale.",
+    other: "{count} agenti passano a {effort}, perché {model} non ha il loro livello di impegno attuale.",
+  },
+  "settings.agentModels.alreadyUse": {
+    one: "{count} agente lo usa già.",
+    many: "{count} agenti lo usano già.",
+    other: "{count} agenti lo usano già.",
+  },
+  "settings.agentModels.cannotUse": {
+    one: "{count} agente lavora solo nella sua cartella e non può usarlo.",
+    many: "{count} agenti lavorano solo nelle loro cartelle e non possono usarlo.",
+    other: "{count} agenti lavorano solo nelle loro cartelle e non possono usarlo.",
+  },
+  "settings.agentModels.changed": {
+    one: "{count} agente passato a {model}",
+    many: "{count} agenti passati a {model}",
+    other: "{count} agenti passati a {model}",
+  },
+  "settings.agentModels.changeFailed": {
+    one: "Impossibile cambiare {count} agente.",
+    many: "Impossibile cambiare {count} agenti.",
+    other: "Impossibile cambiare {count} agenti.",
+  },
+  "settings.agentModels.loadFailed": "Impossibile leggere i modelli.",
   "settings.commitCoAuthor.sectionTitle": "Commit Git",
   "settings.commitCoAuthor.title": "Cita OpenBot nei commit",
   "settings.commitCoAuthor.description":
@@ -373,11 +426,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Riavvio necessario",
   "settings.notch.xwayland.description":
     "Su Wayland, OpenBot deve usare XWayland per mostrare la Dynamic Island sopra le altre app. Fino ad allora, l’isola non appare.",
+  "settings.notch.xwayland.unsupportedTitle": "Non visibile su questo desktop",
   "settings.notch.xwayland.unsupported":
     "Su questo desktop Wayland, la Dynamic Island non può apparire sopra le altre app.",
   "settings.notch.xwayland.restart": "Riavvia",
   "settings.notch.idle.title": "Mostra l’isola inattiva",
   "settings.notch.idle.description": "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo. Su un display con notch, porta il puntatore sul notch per vederli.",
   "settings.notch.displays.title": "Mostra sui display aggiuntivi",
   "settings.notch.displays.description": "Mostra la Dynamic Island sui display esterni collegati.",
   "settings.notch.haptics.title": "Risposta tattile",
@@ -661,9 +717,9 @@ export const messages = {
     other: "Paghi {count} piani. Annullali in Fatturazione e attendi la fine dei periodi già pagati.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Possiedi {count} server usato da altre persone. Rimuovi le altre persone o cedi il server a un nuovo proprietario.",
+    one: "Possiedi {count} server usato da altre persone. Rimuovi le altre persone in Impostazioni server > Membri. Se lì compare «Trasferisci proprietà», puoi invece cedere il server a un nuovo proprietario.",
     other:
-      "Possiedi {count} server usati da altre persone. Rimuovi le altre persone o cedi i server a nuovi proprietari.",
+      "Possiedi {count} server usati da altre persone. Per ogni server, rimuovi le altre persone in Impostazioni server > Membri. Se lì compare «Trasferisci proprietà», puoi invece cedere quel server a un nuovo proprietario.",
   },
   "settings.profile.deletion.openBilling": "Apri Fatturazione",
   "settings.profile.deletion.action": "Elimina account",
@@ -889,7 +945,7 @@ export const messages = {
   "settings.voice.language.automatic": "Rilevamento automatico",
   "settings.voice.pause.title": "Pausa prima dell’invio",
   "settings.voice.pause.description":
-    "In una conversazione vocale, OpenBot invia le tue parole quando smetti di parlare per questo tempo. Scegli una pausa più lunga se parli lentamente o ti fermi a pensare. La voce dal vivo di Codex trova la fine da sola.",
+    "In una conversazione vocale, OpenBot invia le tue parole quando smetti di parlare per questo tempo. Scegli una pausa più lunga se parli lentamente o ti fermi a pensare. La voce dal vivo di Codex e Gemini trova la fine da sola.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Personalizzata",
   "settings.voice.pause.range": "Inserisci un valore da {min} a {max} secondi.",
@@ -942,8 +998,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Premi la combinazione di tasti",
   "settings.voice.talkKey.refused": "Aggiungi ancora un tasto",
   "settings.voice.talkKey.reset": "Reimposta",
+  "settings.voice.talkKey.typesNote":
+    "Questo tasto scrive testo. Non inizia a registrare la voce mentre il cursore è in una casella di testo. Aggiungi ancora un tasto, come Ctrl, o reimpostalo.",
+  "settings.voice.talkKey.pressesNote":
+    "Questo tasto scrive testo e preme i pulsanti. Non inizia a registrare la voce mentre il cursore è in una casella di testo o su un pulsante. Aggiungi ancora un tasto, come Ctrl, o reimpostalo.",
   "settings.tab.keyboard.title": "Tastiera",
   "settings.tab.keyboard.description": "Modifica le scorciatoie da tastiera su questo dispositivo.",
+  "settings.tab.readAloud.title": "Lettura ad alta voce",
+  "settings.tab.readAloud.description": "Ascolta il testo che selezioni in qualsiasi app su questo computer.",
+  "settings.readAloud.voice.title": "Voce di lettura",
+  "settings.readAloud.cloudNotice":
+    "OpenBot invia a {provider} il testo che ascolti. Prima rimuove le password e le chiavi API che riconosce.",
+  "settings.readAloud.checkKey": "Controlla la chiave API di {provider} in Impostazioni > Lettura ad alta voce.",
+  "settings.readAloud.keepLoaded.title": "Mantieni il modello caricato",
+  "settings.readAloud.keepLoaded.description": "La lettura inizia prima, ma OpenBot usa più memoria.",
   "settings.shortcuts.section": "Scorciatoie",
   "settings.shortcuts.fixed.section": "Scorciatoie fisse",
   "settings.shortcuts.command.readSelection": "Leggi ad alta voce il testo selezionato",
@@ -987,6 +1055,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Automatico",
   "settings.voice.live.accountDescription":
     "L'account ChatGPT che usa la voce dal vivo. Scegli un account il cui piano include la voce.",
+  "settings.voice.live.model": "Modello",
+  "settings.voice.live.modelAutomatic": "Automatico",
+  "settings.voice.live.modelDescription":
+    "Si applica alla prossima conversazione vocale. Automatico mantiene il modello standard. Anche un server con una versione precedente di OpenBot usa il modello standard.",
   "settings.voice.recognition.title": "Riconoscimento vocale",
   "settings.voice.recognition.changeLabel": "Cambia il modello di riconoscimento vocale",
   "settings.voice.replyVoice.title": "Voce delle risposte",
@@ -1018,6 +1090,7 @@ export const messages = {
   "settings.voice.model.results": "Risultati",
   "settings.voice.model.noMatches": "Nessun modello corrisponde alla ricerca.",
   "settings.voice.model.noSuggested": "Nessun modello qui conosce bene tutte le tue lingue.",
+  "settings.voice.model.noneKnowsWell": "Nessun modello qui conosce ancora bene queste lingue: {languages}.",
   "settings.voice.model.gradeHelp":
     "I voti sono la stima di OpenBot di quanto bene un modello conosce ciascuna delle tue lingue, da A (il migliore) a C. Con 3 o più lingue, la riga mostra il voto più basso. Un trattino significa che il modello non supporta la lingua.",
   "settings.voice.model.parakeetUltra.description":
@@ -1035,7 +1108,7 @@ export const messages = {
     "Lomasub-open riconosce solo il tailandese. Per impostare una lingua, usa Whisper, Cohere o ElevenLabs.",
   "settings.voice.languages.title": "Lingue preferite",
   "settings.voice.languages.description":
-    "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti.",
+    "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti. Anche la voce dal vivo di Codex si aspetta di sentire queste lingue.",
   "settings.voice.languages.edit": "Modifica lingue preferite",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggerisce i modelli vocali che conoscono meglio queste lingue.",
@@ -1078,6 +1151,7 @@ export const messages = {
     "I messaggi dei canali in cui si trovano gli agenti esportati, con i loro file e la cronologia delle esecuzioni delle routine dei canali.",
   "settings.transfer.part.files": "File del workspace",
   "settings.transfer.part.filesDescription": "I file creati dai tuoi agenti e la cartella condivisa.",
+  "settings.transfer.part.filesSize": "{size} di file creati dai tuoi agenti, più la cartella condivisa.",
   "settings.transfer.part.preferences": "Preferenze del server",
   "settings.transfer.part.preferencesDescription":
     "Nome, logo, fuso orario, personalità, predefiniti degli agenti, scelte dei modelli, impostazioni di memoria e skill, e i livelli di notifiche e gli elementi fissati di ogni persona.",
@@ -1088,6 +1162,7 @@ export const messages = {
   "settings.transfer.export.agentsLabel": "Agenti da esportare",
   "settings.transfer.export.save": "Salva esportazione…",
   "settings.transfer.export.saving": "Esportazione…",
+  "settings.transfer.export.preparing": "Il server prepara il file…",
   "settings.transfer.export.failed": "L'esportazione non è terminata",
   "settings.transfer.export.saved": "Esportazione salvata",
   "settings.transfer.export.step1": "Copia il file sul computer del nuovo server",
@@ -1108,6 +1183,9 @@ export const messages = {
   "settings.transfer.upload.etaSoon": "Meno di un minuto rimanente",
   "settings.transfer.upload.etaMinutes": "Circa {minutes} min rimanenti",
   "settings.transfer.upload.etaHours": "Circa {hours} h {minutes} min rimanenti",
+  "settings.transfer.download.label": "Download dal server",
+  "settings.transfer.download.receiving": "Download del file…",
+  "settings.transfer.download.received": "{sent} di {total} scaricati",
   "settings.transfer.import.openFailed": "Impossibile aprire il file",
   "settings.transfer.import.contains": "Questo file contiene",
   "settings.transfer.import.source": "OpenBot {version} · esportato il {date}",
@@ -1153,6 +1231,12 @@ export const messages = {
     "{server} ha già agenti con questi nomi: {names}. La copia aggiunge un secondo agente per ciascuno. Ogni copia è un agente separato, con le sue chat, i suoi file e le sue memorie.",
   "settings.transfer.copy.duplicatesConfirm": "Copia i duplicati",
   "settings.transfer.copy.copying": "Copia in corso…",
+  "settings.transfer.copy.preparing": "Preparazione degli agenti su {server}…",
+  "settings.transfer.copy.downloading": "Ricezione degli agenti da {server}…",
+  "settings.transfer.copy.uploading": "Invio degli agenti a {server}…",
+  "settings.transfer.copy.installing": "Aggiunta degli agenti a {server}…",
+  "settings.transfer.copy.stalled":
+    "Nessun dato da 30 secondi. OpenBot riprova. Se il server non risponde, la copia si ferma e mostra un errore.",
   "settings.transfer.copy.done": {
     one: "{count} agente copiato su {server}.",
     other: "{count} agenti copiati su {server}.",
