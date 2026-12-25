@@ -49,7 +49,7 @@ export const messages = {
   "billing.planChange.switchTitle": "Alihkan {name} ke {plan}",
   "billing.planChange.keepTitle": "Pertahankan {name} di {plan}",
   "billing.planChange.moveNote":
-    "Server berpindah ke mesin yang lebih besar saat tidak digunakan. Server akan offline selama beberapa menit.",
+    "Server berpindah ke mesin yang lebih besar saat tidak digunakan. Server akan offline biasanya selama 5 hingga 30 menit.",
   "billing.planChange.keepsUntil": "{name} tetap menggunakan {plan} hingga {date}.",
   "billing.planChange.keepDescription": "Peralihan ke {plan} pada {date} dibatalkan.",
   "billing.planChange.restOfPeriod": "{plan}, sisa periode ini",
@@ -69,11 +69,11 @@ export const messages = {
   "billing.planChange.previewFailed": "Gagal memuat harga. Coba lagi.",
   "billing.planChange.moveTitle": "Pindahkan {name} ke mesin {plan}",
   "billing.planChange.moveChoice":
-    "Pindahkan sekarang atau biarkan server berpindah otomatis saat tidak digunakan. Server akan offline selama beberapa menit saat dipindahkan.",
+    "Pindahkan sekarang atau biarkan server berpindah otomatis saat tidak digunakan. Server akan offline biasanya selama 5 hingga 30 menit saat dipindahkan.",
   "billing.planChange.moveNow": "Pindahkan sekarang",
   "billing.planChange.moveLater": "Nanti",
   "billing.planChange.movingDescription":
-    "Server akan offline selama beberapa menit. Anda dapat menutup jendela ini. Pemindahan akan tetap berjalan.",
+    "Server akan offline biasanya selama 5 hingga 30 menit. Anda dapat menutup jendela ini. Pemindahan akan tetap berjalan.",
   "billing.planChange.moveWaiting": "Menunggu pemindahan dimulai",
   "billing.planChange.movedTitle": "{name} berjalan di mesin {plan}",
   "billing.planChange.movedDescription": "Agen, obrolan, dan file Anda sudah ada di mesin baru.",
@@ -86,15 +86,10 @@ export const messages = {
   "billing.storage.failed": "Gagal menambah penyimpanan.",
   "billing.lifecycle.cancelRenewal": "Batalkan perpanjangan",
   "billing.lifecycle.cancelTitle": "Batalkan perpanjangan untuk {name}?",
-  "billing.lifecycle.cancelDescription":
-    "Server ini berfungsi hingga akhir periode berbayar, lalu berhenti. Agen, percakapan, dan filenya tetap ada. Server lain tidak terpengaruh.",
   "billing.lifecycle.resumeDescription":
     "Perpanjangan otomatis akan dilanjutkan untuk server ini. Agen, percakapan, dan filenya tetap ada.",
   "billing.lifecycle.dataStays": "Perpanjangan nonaktif. Data Anda tetap tersimpan saat paket berakhir.",
   "billing.lifecycle.deleteServer": "Hapus server…",
-  "billing.lifecycle.planEndsLabel": "Paket berakhir",
-  "billing.lifecycle.plansDescription":
-    "Kelola tiap server secara terpisah. Data tetap tersimpan jika perpanjangan dibatalkan.",
   "billing.lifecycle.actions": "Tindakan untuk {name}",
   "billing.lifecycle.serverLabel": "Server",
   "billing.lifecycle.renewalLabel": "Perpanjangan berikutnya",
@@ -116,8 +111,6 @@ export const messages = {
   "billing.lifecycle.deleteTitle": "Hapus {name}?",
   "billing.lifecycle.saving": "Menyimpan…",
   "billing.lifecycle.failed": "Perubahan tidak dapat dikonfirmasi. Segarkan Tagihan dan coba lagi.",
-  "billing.lifecycle.label": "Pratinjau desain · Hanya simulasi tindakan",
-  "billing.lifecycle.reset": "Reset pratinjau",
   "billing.license.title": "Lisensi",
   "billing.license.description": "Untuk bekerja di perusahaan. Tidak termasuk server.",
   "billing.license.loadFailed": "Gagal memuat lisensi.",
@@ -279,6 +272,13 @@ export const messages = {
   "billing.license.invite.description":
     "Undangan ini menambahkan 1 pengguna ke lisensi Anda dengan biaya tambahan {price} per bulan.",
   "billing.license.invite.confirm": "Tambah pengguna dan undang",
+  "billing.license.invite.linkDescription":
+    "Agar orang baru dapat bergabung dengan tautan ini, tambahkan 1 pengguna ke lisensi Anda dengan biaya tambahan {price} per bulan.",
+  "billing.license.invite.linkOneUser":
+    "Lisensi Anda untuk 1 pengguna. Agar orang baru dapat bergabung dengan tautan ini, ubah lisensi menjadi Team untuk {users} pengguna dengan biaya tambahan {price} per bulan.",
+  "billing.license.invite.linkNote":
+    "Orang yang sudah menggunakan server Anda dapat bergabung dengan tautan ini tanpa biaya tambahan. Selama lisensi Anda penuh, orang baru tidak dapat bergabung dengan tautan ini.",
+  "billing.license.invite.linkOnly": "Buat tautan saja",
   "billing.license.invite.oneUser":
     "Lisensi Anda untuk 1 pengguna. Undangan ini mengubahnya menjadi Team untuk {users} pengguna dengan biaya tambahan {price} per bulan.",
   "billing.license.invite.confirmTeam": "Beralih ke Team dan undang",
@@ -300,6 +300,9 @@ export const messages = {
   "billing.details.businessMissing": "Masukkan nama dan alamat perusahaan.",
   "billing.details.countryMissing": "Pilih negara penagihan Anda.",
   "billing.details.saveFailed": "Gagal menyimpan detail penagihan",
+  "billing.countryPrompt.title": "Sebelum membayar",
+  "billing.countryPrompt.description":
+    "Pilih negara penagihan Anda. OpenBot memerlukannya untuk menghitung PPN atas pembayaran ini.",
   "billing.referral.split":
     "Teman Anda mendapat diskon {percent} untuk pembayaran pertama. Anda mendapat kredit sebesar {percent} dari setiap pembayaran teman Anda.",
   "billing.referral.split.friend": "Diskon {percent} untuk pembayaran pertama teman Anda",
@@ -370,6 +373,7 @@ export const messages = {
   "billing.credits.images": { other: "{amount} gambar {model} ({resolution})" },
   "billing.credits.videos": { other: "{amount} video {model} ({seconds} dtk, {resolution})" },
   "billing.credits.pay": "Bayar {amount}",
+  "billing.credits.payExclVat": "Bayar {amount} + PPN",
   "billing.credits.confirmPay": "Konfirmasi dan bayar {amount}",
   "billing.credits.discount": "Diskon",
   "billing.credits.discountAmount": "−{amount}",
@@ -454,4 +458,24 @@ export const messages = {
   "billing.credits.explainer.next": "Berikutnya",
   "billing.credits.explainer.gotIt": "Mengerti",
   "billing.credits.explainer.place": "OpenBot",
+  "billing.lifecycle.cancelUntil":
+    "Server berfungsi hingga {date}. Setelah itu server berhenti. Agen, percakapan, dan filenya tetap ada.",
+  "billing.cancelReason.title": "Beri tahu tim OpenBot alasannya",
+  "billing.cancelReason.optional": "(opsional)",
+  "billing.cancelReason.price": "Harganya terlalu mahal",
+  "billing.cancelReason.priceQuestion": "Berapa harga yang cocok untuk Anda?",
+  "billing.cancelReason.unused": "Saya jarang menggunakannya",
+  "billing.cancelReason.unusedQuestion": "Untuk apa Anda ingin menggunakannya?",
+  "billing.cancelReason.missing": "Fitur yang saya butuhkan tidak ada",
+  "billing.cancelReason.missingQuestion": "Fitur apa yang Anda butuhkan?",
+  "billing.cancelReason.quality": "Lambat atau tidak berfungsi dengan baik",
+  "billing.cancelReason.qualityQuestion": "Apa yang bermasalah?",
+  "billing.cancelReason.complex": "Terlalu sulit digunakan",
+  "billing.cancelReason.complexQuestion": "Bagian mana yang sulit?",
+  "billing.cancelReason.switched": "Saya pindah ke alat lain",
+  "billing.cancelReason.switchedQuestion": "Alat apa yang Anda gunakan sekarang?",
+  "billing.cancelReason.other": "Alasan lain",
+  "billing.cancelReason.otherQuestion": "Apa alasannya?",
+  "billing.cancelReason.thanks": "Perpanjangan dibatalkan. Terima kasih atas jawaban Anda.",
+  "billing.cancelReason.cancelled": "Perpanjangan dibatalkan.",
 } as const satisfies PartialTranslation<typeof source>;

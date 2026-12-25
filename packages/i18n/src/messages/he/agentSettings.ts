@@ -42,6 +42,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} נמצאת בתיקייה המשותפת, ולכן {agent} כבר יכול לשנות אותה",
   "agentSettings.folders.inFolder": "{folder} נמצאת ב-{parent}, שכבר נוספה",
   "agentSettings.folders.protected": "אי אפשר להוסיף את {folder}: היא מכילה נתוני OpenBot או קבצים של סוכנים אחרים",
+  "agentSettings.folders.wholeDrive": "{folder} הוא כונן שלם. אפשר להוסיף תיקייה שבתוכו",
   "agentSettings.folders.missing": "{folder} אינה תיקייה במחשב הזה",
   "agentSettings.folders.limit": {
     one: "אפשר להוסיף תיקייה אחת לכל היותר",
@@ -90,8 +91,13 @@ export const messages = {
   "agentSettings.backupModels.intro":
     "כש-{model} מגיע למגבלת השימוש שלו לפני ש-{name} מתחיל לכתוב, {name} שואל אותך באיזה מודל להשתמש.",
   "agentSettings.backupModels.introAutomatic":
-    "כש-{model} מגיע למגבלת השימוש או ההוצאות שלו, {name} עובר למודל הזמין הראשון לפי הסדר. {name} עובר גם כש-{model} נכשל בשגיאת ספק לפני ש-{name} מתחיל לכתוב.",
+    "כש-{model} מגיע למגבלת השימוש או ההוצאות שלו, {name} עובר למודל הזמין הראשון לפי הסדר. {name} יכול לעבור גם כש-{model} נכשל בשגיאת ספק.",
+  "agentSettings.backupModels.introLowUsage":
+    "כשנשארו {percent} או פחות ממגבלת שימוש של {model}, {name} מתחיל את ההודעה הבאה במודל הזמין הראשון לפי הסדר. הוא חוזר אל {model} אחרי האיפוס. {name} יכול לעבור גם כש-{model} נכשל בשגיאת ספק.",
   "agentSettings.backupModels.ask": "לשאול לפני המעבר",
+  "agentSettings.backupModels.switchAt": "מעבר כאשר",
+  "agentSettings.backupModels.switchAtLimit": "במגבלה",
+  "agentSettings.backupModels.switchAtPercent": "נשארו {percent}",
   "agentSettings.backupModels.order": "סדר",
   "agentSettings.backupModels.listLabel": "מודלי גיבוי, לפי הסדר",
   "agentSettings.backupModels.position": "מודל גיבוי {position}",
@@ -195,15 +201,15 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "התראות אליי",
   "agentSettings.notificationLevel.server": "ברירת המחדל של השרת ({level})",
-  "agentSettings.notificationLevel.note":
-    "הבחירה הזו היא רק שלך וחלה בכל המכשירים שלך. כשהשרת מושתק או מוגדר ל״ללא״, גם הסוכן הזה שותק.",
+  "agentSettings.notificationLevel.note": "הבחירה הזו היא רק שלך וחלה בכל המכשירים שלך.",
 
   "agentSettings.newChat.title": "צ'אט חדש",
-  "agentSettings.newChat.description": "הסוכן מתחיל מחדש ויכול לחפש בצ'אט הזה כשצריך. ההגדרות שלו נשארות.",
+  "agentSettings.newChat.description":
+    "הסוכן מתחיל מחדש בצ׳אט הראשי ויכול לחפש בהודעות הקודמות כשצריך. השרשורים הצדדיים וההגדרות שלו נשארים.",
   "agentSettings.newChat.button": "התחלה",
   "agentSettings.newChat.confirmTitle": "להתחיל צ'אט חדש עם {name}?",
   "agentSettings.newChat.confirmDescription":
-    "הסוכן מתחיל מחדש ויכול לחפש בצ'אט הזה כשצריך. ההודעות נשארות גלויות מעל קו מפריד. ההנחיות, המודל, הכלים, הזיכרונות, סביבת העבודה והדפדפן לא משתנים.",
+    "הסוכן מתחיל מחדש בצ׳אט הראשי ויכול לחפש בהודעות הקודמות כשצריך. ההודעות נשארות גלויות מעל קו מפריד. השרשורים הצדדיים, ההנחיות, המודל, הכלים, הזיכרונות, סביבת העבודה והדפדפן לא משתנים.",
   "agentSettings.newChat.confirm": "התחלת צ'אט חדש",
   "agentSettings.newChat.failed": "לא ניתן להתחיל צ'אט חדש.",
   "agentSettings.newChat.busy": "הסוכן עובד עכשיו. כדי להתחיל צ'אט חדש, צריך לחכות שיסיים או לעצור אותו.",
@@ -230,7 +236,11 @@ export const messages = {
 
   "agentSettings.links.usage": "שימוש",
   "agentSettings.links.apps": "אפליקציות",
-  "agentSettings.links.appsScope": "כל הסוכנים",
+  "agentSettings.links.appsCount": {
+    one: "{used} מתוך אפליקציה אחת",
+    two: "{used} מתוך שתי אפליקציות",
+    other: "{used} מתוך {count} אפליקציות",
+  },
   "agentSettings.links.memories": "זיכרונות",
   "agentSettings.links.memoriesCount": { one: "אחד נשמר", two: "שניים נשמרו", other: "{count} נשמרו" },
   "agentSettings.links.skills": "מיומנויות",
@@ -245,7 +255,10 @@ export const messages = {
   "agentSettings.checkIn.failed": "לא ניתן לשנות את הבדיקה היזומה. נסה שוב.",
   "agentSettings.runtime.workspaceNote":
     "סביבת עבודה בלבד מגבילה כתיבה לסביבת העבודה של הסוכן הזה, לתיקייה המשותפת ולתיקיות הזמניות. קריאה ורשת נשארות זמינות.",
-  "agentSettings.runtime.workspaceEnforcedCommand": "פקודה שחייבת לכתוב בחוץ שואלת אותך קודם.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "סביבת עבודה בלבד מגבילה כתיבה לסביבת העבודה של הסוכן הזה, לתיקייה המשותפת ולתיקיות הזמניות. קריאה נשארת זמינה, אבל פקודות לא יכולות להתחבר ישירות למחשבים אחרים, למשל עם ssh או למסד נתונים. לחיבורים האלה, יש לבחור גישה מלאה.",
+  "agentSettings.runtime.workspaceEnforcedCommand":
+    "פקודה שחייבת לכתוב בחוץ, או שצריכה את ה-GPU ב-Mac, שואלת אותך קודם. אם תאשר, רק הפקודה הזו תפעל מחוץ לארגז החול.",
   "agentSettings.runtime.workspaceEnforcedClaude": "עריכת קובץ בחוץ שואלת אותך קודם. פקודה אינה יכולה לכתוב בחוץ.",
   "agentSettings.runtime.workspaceUnlimited":
     "שליטה במחשב והדפדפן של OpenBot אינם מוגבלים; אפשר לכבות את שליטה במחשב בהמשך.",

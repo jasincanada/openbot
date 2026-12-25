@@ -79,6 +79,7 @@ const ACCOUNT_LIVE_SOCKET_MAX_AGE_MS = 24 * 60 * 60_000;
 const ACCOUNT_LIVE_TICKETS_IN_FLIGHT = 8;
 const SESSION_TRUTH_PRUNE_EVERY_MS = 24 * 60 * 60_000;
 const ACCOUNT_LIVE_HOSTS_IN_FLIGHT = 4;
+const ACTIVITY_COPY_SINK_CALL_LIMIT = "15 seconds";
 const SIGN_IN_LIST_FRESH_MS = 60_000;
 const SIGN_IN_LIST_STORED_MS = 24 * 60 * 60_000;
 
@@ -224,14 +225,18 @@ export class AccountLive extends DurableObject<WorkerBindings> {
   #copiedAt: number | null = null;
   #copying: Promise<void> | null = null;
   readonly #madeAt = Date.now();
-  readonly #hostListReads = new HostListReads();
+  readonly #hostListReads = new HostListReads(this.ctx.storage.sql);
   readonly #hostListCopy = new HostListCopy({
-    read: (user, bookmark) =>
+    read: (user, client) =>
       withHostD1Truth(this.env, () =>
-        this.#hostListReads.read(this.env.DB, newerAccountBookmark(this.#bookmark, bookmark), this.env.HOST_DB, () =>
-          runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
+        this.#hostListReads.read(
+          this.env.DB,
+          newerAccountBookmark(this.#bookmark, client.main),
+          this.env.HOST_DB,
+          client,
+          () => runApiEffect(this.#remoteControlPlane().listHostsWithTransfers(user)),
         ),
-      ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark })),
+      ).then((listed) => ({ body: listed.value, bookmark: listed.bookmark, hostBookmark: listed.hostBookmark })),
   });
 
   #countCall(method: string): void {
@@ -337,6 +342,7 @@ export class AccountLive extends DurableObject<WorkerBindings> {
           this.env.DB,
           newerAccountBookmark(this.#bookmark, request.bookmark),
           this.env.HOST_DB,
+          null,
           () => runApiEffect(this.#listHosts(account)),
         ),
       );
@@ -411,9 +417,9 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     closeSocket(socket, 1011, "");
   }
 
-  hostList(user: AuthUser, bookmark: string | null): Promise<HostListCopyReply> {
+  hostList(user: AuthUser, bookmark: string | null, hostBookmark: string | null = null): Promise<HostListCopyReply> {
     this.#countCall("hostList");
-    return this.#hostListCopy.list(user, bookmark, Date.now());
+    return this.#hostListCopy.list(user, { main: bookmark, host: hostBookmark }, Date.now());
   }
 
   changed(topics: readonly AccountLiveTopic[], bookmark: string | null): number {
@@ -661,7 +667,10 @@ export class AccountLive extends DurableObject<WorkerBindings> {
     const shardKey = rows[0]?.id;
     if (sinks && shardKey && truthAddBackCuts(this.env).has("activity")) {
       try {
-        return await sinks.get(sinks.idFromName(hostCopySinkName(shardKey))).activity(rows);
+        const sink = sinks.get(sinks.idFromName(hostCopySinkName(shardKey)));
+        return await runApiEffect(
+          Effect.tryPromise(() => sink.activity(rows)).pipe(Effect.timeout(ACTIVITY_COPY_SINK_CALL_LIMIT)),
+        );
       } catch {
         console.error("Activity copy sink call failed.");
       }

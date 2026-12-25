@@ -62,12 +62,25 @@ and a listing must use https. The listing needs no key.
 
 Troubleshooting:
 
-- "Command not found: ~/.paper/bin/paper": install Paper Desktop from
-  <https://paper.design/downloads> and open it once.
+- "OpenBot could not find Paper" (before: "Command not found: ~/.paper/bin/paper"):
+  install Paper Desktop from <https://paper.design/downloads> on the computer that
+  runs OpenBot and open it once, or connect Paper Cloud.
 - The tools see no file, or the wrong file: open the file in Paper Desktop.
   The server works on the file that is open.
 - A long session calls tools that do not exist: start a new thread. Paper
   gives this advice in <https://paper.design/docs/mcp>.
+
+## Paper Cloud
+
+The listing connects to the remote Paper MCP server, `https://mcp.paper.design`,
+with a Paper sign-in (`link`). It does not need Paper Desktop, so it works for
+agents on a server. Paper calls this server early access and recommends the local
+server at a computer (<https://paper.design/docs/mcp>), so the `paper` listing
+stays local. Do not give the two listings one server name: the host refuses a
+second row with the same name, and a phone cannot replace the first row.
+
+"Paper account setup is incomplete": open <https://app.paper.design>, complete the
+setup, then sign in to Paper again in OpenBot.
 
 ## Obsidian
 
@@ -88,8 +101,10 @@ HTTP server off by default. The listing sets
 on by default. The plugin signs it with its own certificate, and the server
 accepts that certificate because `OBSIDIAN_VERIFY_SSL` is `false` by default.
 
-1. In Obsidian, install and enable the Local REST API plugin (version 4 or later).
-2. Open Settings > Local REST API. Copy the API key.
+1. In Obsidian, open Settings > Community plugins > Browse. Install and enable
+   "Local REST API with MCP" by Adam Coddington, version 4 or later
+   (<https://community.obsidian.md/plugins/obsidian-local-rest-api>).
+2. Open the plugin's settings. Copy the API key.
 3. Keep Obsidian open while agents use the vault.
 
 Rows that version 1.0.0 saved have no `OBSIDIAN_BASE_URL` and still use port
@@ -106,8 +121,19 @@ The listing starts the community server `mcp-icloud`
 (<https://github.com/MrGo2/icloud-mcp>, MIT) through `npx`. The version is
 pinned because the server can read and send mail and iMessages. To update it,
 review the upstream changes, change the version in `args`, and increase the
-listing `version`. The server has no read-only mode and no setting that limits
-it to some apps.
+listing `version`. Also move the pin in `CATALOG_PIN_MOVES`
+(`src/backend/mcp-server-store.ts`), so installed rows get the new version. The
+server has no read-only mode and no setting that limits it to some apps.
+
+Do not move the pin to 2.2.3 or later before the macOS app has
+`NSContactsUsageDescription` and the
+`com.apple.security.personal-information.addressbook` entitlement. From 2.2.3,
+all Contacts tools use the Contacts framework, and macOS refuses that access to
+an app that does not declare it. Version 2.2.1 reads Contacts through AppleScript.
+
+`list-events` reads the calendars through EventKit, and macOS asks for Calendars
+access in OpenBot's name the first time. Without that access, the server reads
+Calendar.app through AppleScript, which can take minutes with many calendars.
 
 The listing uses local mode only: the server controls the apps on this Mac
 through AppleScript and needs no key. Its cloud mode needs
@@ -127,8 +153,10 @@ Troubleshooting:
   the Automation prompt. Turn OpenBot on for the app in System Settings ›
   Privacy & Security › Automation, or run `tccutil reset AppleEvents` to get
   the prompts again.
-- Mail or Calendar tools time out: AppleScript is slow on large mailboxes and
-  on many subscribed calendars. Ask for one folder and a smaller count.
+- `list-events` does not finish: turn OpenBot on, with full access, in System
+  Settings › Privacy & Security › Calendars.
+- Mail tools time out: AppleScript is slow on large mailboxes. Ask for one
+  folder and a smaller count.
 
 ## GitLab
 

@@ -34,6 +34,7 @@ import {
   CHANNEL_ISOLATION_CAPABILITY,
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
+  CHANNEL_TASK_WAITS_V3_CAPABILITY,
   TEAM_CHANNEL_ATTENTION_CAPABILITY,
   teamCapabilityHeaders,
 } from "@openbot/contracts/team-protocol/current";
@@ -254,6 +255,7 @@ const teamBrowser: TeamApiBrowser = {
   navigate: unused,
   reload: unused,
   stop: unused,
+  clearSiteData: unused,
   answerPermission: unused,
   takeUserControl: unused,
   startTeach: unused,
@@ -271,6 +273,7 @@ const teamBrowser: TeamApiBrowser = {
   dispatchViewInput: unused,
   copyViewSelection: unused,
   answerViewDialog: unused,
+  answerViewFileChooser: unused,
   importSignIn: unused,
   answerHttpSignIn: unused,
   changeElementNotes: unused,
@@ -1365,6 +1368,172 @@ try {
     },
   );
 
+  await step(
+    "A routed request whose message waits in the agent's queue names the wait, only with channel-task-waits-v3 (#35629)",
+    async () => {
+      const current = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10);
+      assert.ok(current.includes(CHANNEL_TASK_WAITS_V3_CAPABILITY), "A protocol 10 peer lacks it.");
+      const id = randomUUID();
+      const requestMessageId = randomUUID();
+      const receipt = await runCauseEffect(
+        mailbox.enqueue({
+          sender: { kind: "user" },
+          recipientAgentIds: [agent.id],
+          text: "Check the launch notes",
+          channelId: channel.id,
+          idempotencyKey: `channel-assignment:${id}`,
+        }),
+      );
+      const deliveryId = receipt.deliveries[0]?.id ?? null;
+      assert.ok(deliveryId, "The queue made no delivery.");
+      const task: ChannelTask = {
+        id,
+        channelId: channel.id,
+        parentTaskId: null,
+        rootTaskId: id,
+        ownerAgentId: agent.id,
+        requestMessageId,
+        instruction: "Check the launch notes",
+        attachmentDraftIds: [],
+        expectedResult: "",
+        sourceMessageIds: [],
+        dependencies: [],
+        resources: [],
+        state: "queued",
+        revision: 1,
+        assignmentCount: 1,
+        error: null,
+      };
+      const assignment: ChannelAssignment = {
+        id: randomUUID(),
+        channelId: channel.id,
+        taskId: id,
+        agentId: agent.id,
+        taskRevision: 1,
+        requestMessageId,
+        resources: [],
+        deliveryId,
+        turnId: null,
+        state: "starting",
+        throughSequence: 0,
+        summaryVersion: 0,
+        awaitedTaskIds: [],
+        pendingRevision: null,
+        pendingOutcome: null,
+      };
+      const read = async (capabilities: readonly string[], protocol: number) => {
+        const response = await wire(port, {
+          method: "POST",
+          path: CHANNEL_ROUTES.read,
+          capabilities,
+          token,
+          protocol,
+          body: { channelId: channel.id },
+        });
+        assert.equal(response.status, 200, `The page failed: ${JSON.stringify(response.body)}`);
+        return response.body;
+      };
+      const options: TeamSideRouteOptions = {
+        channelAttention: true,
+        channelTaskWaits: true,
+        channelTaskWaitsV2: true,
+        channelTaskWaitsV3: true,
+        channelTaskStarts: true,
+      };
+      const pageOf = (body: unknown, codecOptions: TeamSideRouteOptions = options) => {
+        const page = decodeChannelPage(codec.response(CHANNEL_ROUTES.read, 200, body, codecOptions));
+        return { waits: page.waits ?? null, starting: page.startingTaskIds ?? null };
+      };
+      const released = current.filter((item) => item !== CHANNEL_TASK_WAITS_V3_CAPABILITY);
+      const readAll = async () => ({
+        local: (({ waits, startingTaskIds }) => ({ waits: waits ?? null, starting: startingTaskIds ?? null }))(
+          channels.page(channel.id),
+        ),
+        current: pageOf(await read(current, TEAM_PROTOCOL_V10)),
+        released: pageOf(await read(released, TEAM_PROTOCOL_V10), { ...options, channelTaskWaitsV3: false }),
+        protocol9: pageOf(await read(V9_PEER_CAPABILITIES, TEAM_PROTOCOL_V9), {
+          channelAttention: true,
+          channelTaskWaits: true,
+          channelTaskWaitsV2: true,
+        }),
+      });
+      const hooks = channels.hooks;
+      const realHold = hooks.queueHold;
+      assert.ok(realHold, "The host has no queue hold hook.");
+      const realNow = Date.now;
+      let hold: ReturnType<NonNullable<typeof hooks.queueHold>> = null;
+      hooks.queueHold = () => hold;
+      try {
+        channels.store.update(channels.store.get(channel.id), { tasks: [task], assignments: [assignment] });
+        const fresh = await readAll();
+        hold = "server-busy";
+        const serverBusy = await readAll();
+        hold = "agent-busy";
+        const agentBusy = await readAll();
+        hold = null;
+        Date.now = () => realNow() + 120_000;
+        const stalled = await readAll();
+        Date.now = realNow;
+        hold = "usage-limit";
+        const usageLimit = await readAll();
+
+        const heldWait = (holdName?: string) => [
+          { taskId: id, agentId: agent.id, reason: "queue-held", ...(holdName ? { hold: holdName } : {}) },
+        ];
+        const working = [{ taskId: id, agentId: agent.id, reason: "agent-working" }];
+        const startingOnly = { waits: null, starting: [id] };
+        const none = { waits: null, starting: null };
+        const result = { fresh, serverBusy, agentBusy, stalled, usageLimit };
+        assert.deepEqual(result, {
+          fresh: { local: startingOnly, current: startingOnly, released: startingOnly, protocol9: none },
+          serverBusy: {
+            local: { waits: heldWait("server-busy"), starting: null },
+            current: { waits: heldWait("server-busy"), starting: null },
+            released: startingOnly,
+            protocol9: none,
+          },
+          agentBusy: {
+            local: { waits: heldWait("agent-busy"), starting: null },
+            current: { waits: heldWait("agent-busy"), starting: null },
+            released: { waits: working, starting: null },
+            protocol9: none,
+          },
+          stalled: {
+            local: { waits: heldWait(), starting: null },
+            current: { waits: heldWait(), starting: null },
+            released: startingOnly,
+            protocol9: none,
+          },
+          usageLimit: { local: startingOnly, current: startingOnly, released: startingOnly, protocol9: none },
+        });
+        const withHeld = { ...channels.page(channel.id), waits: heldWait("one-turn") };
+        const refuses = (codecOptions: TeamSideRouteOptions) => {
+          try {
+            codec.response(CHANNEL_ROUTES.read, 200, withHeld, codecOptions);
+            return false;
+          } catch {
+            return true;
+          }
+        };
+        const codecs = {
+          current: pageOf(withHeld).waits,
+          releasedV2Refuses: refuses({ ...options, channelTaskWaitsV3: false }),
+          releasedV1Refuses: refuses({ channelTaskWaits: true }),
+        };
+        assert.deepEqual(codecs, { current: heldWait("one-turn"), releasedV2Refuses: true, releasedV1Refuses: true });
+        return { ...result, codecs };
+      } finally {
+        Date.now = realNow;
+        hooks.queueHold = realHold;
+        channels.store.update(channels.store.get(channel.id), {
+          tasks: [{ ...task, state: "completed" }],
+          assignments: [{ ...assignment, state: "completed" }],
+        });
+        await runCauseEffect(mailbox.cancel(agent.id, deliveryId));
+      }
+    },
+  );
+
   const withoutChannelFiles = V9_PEER_CAPABILITIES.filter((capability) => capability !== STORAGE_CHANNEL_CAPABILITY);
   const channelFiles = (channelId: string, capabilities: readonly string[] = V9_PEER_CAPABILITIES) =>
     wire(port, {
@@ -1430,6 +1599,125 @@ try {
     assert.equal(last?.message.itemType, "context-reset", "The channel has no new conversation marker.");
     return { status: response.status, marker: last?.message.itemType ?? null };
   });
+
+  await step(
+    "The Team API resets a channel with a stopped subtask, and refuses while a subtask runs or can start",
+    async () => {
+      const parent: ChannelTask = {
+        id: randomUUID(),
+        channelId: channel.id,
+        parentTaskId: null,
+        rootTaskId: "",
+        ownerAgentId: agent.id,
+        requestMessageId: randomUUID(),
+        instruction: "Write the plan.",
+        attachmentDraftIds: [],
+        expectedResult: "",
+        sourceMessageIds: [],
+        dependencies: [],
+        resources: [],
+        state: "waiting",
+        revision: 1,
+        assignmentCount: 1,
+        error: null,
+      };
+      parent.rootTaskId = parent.id;
+      const child: ChannelTask = {
+        ...parent,
+        id: randomUUID(),
+        parentTaskId: parent.id,
+        instruction: "Check the plan.",
+        state: "running",
+      };
+      const behind: ChannelTask = {
+        ...child,
+        id: randomUUID(),
+        instruction: "Send the plan.",
+        state: "queued",
+        dependencies: [child.id],
+      };
+      const results: Record<string, number> = {};
+      for (const [name, path] of [
+        ["clear", CHAT_HISTORY_ROUTES.channelClear],
+        ["delete", CHAT_HISTORY_ROUTES.channelDelete],
+      ] as const)
+        for (const [state, status, queued] of [
+          ["running", 409, false],
+          ["paused", 200, false],
+          ["failed", 200, false],
+          ["paused", 200, true],
+          ["failed", 200, true],
+          ["completed", 409, true],
+        ] as const) {
+          const label = `${name} ${state}${queued ? " with a queued subtask behind it" : ""}`;
+          const behindState = queued ? "queued" : "cancelled";
+          channels.store.update(channels.store.get(channel.id), {
+            messages: [agentMessage(channel.id, agent, `The plan before ${label}.`)],
+            tasks: [
+              { ...parent, dependencies: queued ? [child.id, behind.id] : [child.id] },
+              { ...child, state },
+              { ...behind, state: behindState },
+            ],
+          });
+          const response = await historyRequest(path);
+          assert.equal(response.status, status, `${label}: ${JSON.stringify(response.body)}`);
+          const states: string[] = channels.store
+            .tasks(channel.id)
+            .filter((task) => task.rootTaskId === parent.id)
+            .map((task) => task.state);
+          assert.deepEqual(states.sort(), [state, "waiting", behindState].sort(), "The host changed the tasks.");
+          results[label] = response.status;
+        }
+      const assignment: ChannelAssignment = {
+        id: randomUUID(),
+        channelId: channel.id,
+        taskId: child.id,
+        agentId: agent.id,
+        taskRevision: child.revision,
+        requestMessageId: child.requestMessageId,
+        resources: [],
+        deliveryId: null,
+        turnId: null,
+        state: "starting",
+        throughSequence: 0,
+        summaryVersion: 0,
+        awaitedTaskIds: [],
+        pendingRevision: null,
+        pendingOutcome: null,
+      };
+      for (const [name, path] of [
+        ["clear", CHAT_HISTORY_ROUTES.channelClear],
+        ["delete", CHAT_HISTORY_ROUTES.channelDelete],
+      ] as const)
+        for (const [state, status] of [
+          ["starting", 409],
+          ["interrupted", 200],
+        ] as const) {
+          const label = `${name} with a failed request and a queued subtask, assignment ${state}`;
+          channels.store.update(channels.store.get(channel.id), {
+            messages: [agentMessage(channel.id, agent, `The plan before ${label}.`)],
+            tasks: [
+              { ...parent, state: "failed", dependencies: [child.id] },
+              { ...child, state: "queued" },
+              { ...behind, state: "cancelled" },
+            ],
+            assignments: [{ ...assignment, state }],
+          });
+          const response = await historyRequest(path);
+          assert.equal(response.status, status, `${label}: ${JSON.stringify(response.body)}`);
+          results[label] = response.status;
+        }
+      channels.store.update(channels.store.get(channel.id), {
+        messages: [agentMessage(channel.id, agent, "The plan is done.")],
+        tasks: [
+          { ...parent, state: "completed", dependencies: [child.id] },
+          { ...child, state: "completed" },
+          { ...behind, state: "completed" },
+        ],
+      });
+      return results;
+    },
+  );
 
   await step("A compaction with no member session gets 409 with a sentence", async () => {
     const response = await historyRequest(CHAT_HISTORY_ROUTES.channelCompact);
