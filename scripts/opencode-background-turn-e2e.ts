@@ -406,7 +406,7 @@ async function slowReplies(workspace: string): Promise<void> {
   assert.deepEqual([refused.status, refused.lastText], ["completed", null]);
   assert.ok(
     refused.endedAfterStepMs < REPLY_STALL_MS,
-    `A turn whose step the user declined does not wait for a reply: ${refused.endedAfterStepMs} ms.`,
+    `A turn with a declined step does not wait for a reply, also when a parallel step ends later: ${refused.endedAfterStepMs} ms.`,
   );
 }
 

@@ -1703,8 +1703,8 @@ command that runs in the background does the same when it ends (#7713). The flag
   step with no text after it, the model still owes a reply, and OpenCode sends nothing until the model
   writes. Then the turn uses the stall limit of a prompted turn, so a slow first token does not end the
   turn with the "did some steps but did not answer" notice (#35378). A reply that does not come by that
-  limit ends the turn as completed, and the notice shows. The 15 seconds stay after a step that the
-  user declined, because OpenCode then ends its turn, and while a background subagent runs in a session
+  limit ends the turn as completed, and the notice shows. The 15 seconds stay in a turn in which
+  the user declined a step, because OpenCode then ends its turn, and while a background subagent runs in a session
   that OpenBot polls, because OpenBot does not read that session then. Time that the computer sleeps
   does not count.
   While a tool call is open, the turn uses the open-step limit of a prompted turn

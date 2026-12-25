@@ -152,7 +152,10 @@ async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, long: 
   const accepted = await allowed(peer, session, toolCallId);
   if (run !== session.ownTurns) return;
   send(peer, session, [{ sessionUpdate: "tool_call_update", toolCallId, status: accepted ? "completed" : "failed" }]);
-  if (!accepted) return;
+  if (!accepted) {
+    send(peer, session, tool(`${name}_parallel`, "completed"));
+    return;
+  }
   if (REPLY_DELAY_MS > 0) await new Promise((next) => setTimeout(next, REPLY_DELAY_MS));
   send(peer, session, [text(`${name}_answer`, "The background task finished: DONE.")]);
   touch(session);

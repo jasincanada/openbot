@@ -447,7 +447,7 @@ interface AcpTurn {
   quietStop: boolean;
   stoppedAtUsageLimit: boolean;
   refusedTool: boolean;
-  declinedStep?: string;
+  declinedStep?: true;
   needsFreshSession: boolean;
   accountLink: string | null;
   accountVerification: boolean;
@@ -7065,11 +7065,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   });
 
   #backgroundQuietLimit(thread: AcpThread, turn: AcpTurn): number {
-    const last = turn.messages.at(-1);
     const replyDue =
       this.#flavor.backgroundReplyAfterStep === true &&
-      last?.type === "toolCall" &&
-      last.id !== turn.declinedStep &&
+      !turn.declinedStep &&
+      turn.messages.at(-1)?.type === "toolCall" &&
       !turn.text.trim();
     const replyVisible = thread.backgroundTurnsLive || !this.#backgroundSubagentRuns(thread);
     if (!replyDue || !replyVisible) return ACP_BACKGROUND_TURN_QUIET_MS;
@@ -7905,7 +7904,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         result.decision === "approved" ||
         (isRecord(result.permissions) && Object.keys(result.permissions).length > 0));
     const option = bestPermissionOption(params.options, accepted);
-    if (turn && !accepted) turn.declinedStep = toolCallId;
+    if (turn && !accepted) turn.declinedStep = true;
     if (turn && accepted && option && toolKind === "edit" && this.#flavor.approvedEditSweep) {
       turn.approvedEdits.push({
         id: toolCallId,
