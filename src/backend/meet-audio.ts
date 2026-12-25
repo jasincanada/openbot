@@ -93,7 +93,8 @@ export function installMeetListener(
     let voiced = 0;
     let quiet = 0;
     let webAudioVoicedBefore = 0;
-    const heardInWebAudio = () => fromElement && webAudioVoiced - webAudioVoicedBefore >= 5;
+    let alsoInWebAudio = 0;
+    const heardInWebAudio = () => fromElement && alsoInWebAudio * 2 >= voiced;
     function flush() {
       if (voiced >= 5 && !heardInWebAudio()) {
         const last = segments.at(-1);
@@ -133,6 +134,7 @@ export function installMeetListener(
       if (loudness > 0.01) {
         if (voiced === 0) webAudioVoicedBefore = webAudioVoiced;
         if (!fromElement) webAudioVoiced++;
+        alsoInWebAudio = webAudioVoiced - webAudioVoicedBefore;
         voiced++;
         quiet = 0;
       } else if (voiced === 0) {
