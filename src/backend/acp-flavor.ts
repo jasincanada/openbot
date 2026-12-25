@@ -242,7 +242,7 @@ export interface AcpFlavor {
   promptOpenForBackgroundTasks?: true;
   silentTurnLimitMs?: number;
   unsentBackgroundTurns?: true;
-  backgroundReplyAfterStep?: true;
+  steeringTellsRunningTurn?: true;
   backgroundJobTurns?: true;
   backgroundTurnsSentSince?: { tasks: string; jobs: string };
   unsentTaskTurns?: AcpTaskTurns;

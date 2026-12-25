@@ -778,7 +778,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   thoughtPartIds: /:reasoning:\d+$/u,
   leadingTaggedThoughts: true,
   unsentBackgroundTurns: true,
-  backgroundReplyAfterStep: true,
+  steeringTellsRunningTurn: true,
   backgroundJobTurns: true,
   backgroundTurnsSentSince: { tasks: "2.4.0", jobs: "2.6.7" },
   contextCompaction: "events",

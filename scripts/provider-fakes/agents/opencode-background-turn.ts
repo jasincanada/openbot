@@ -43,6 +43,7 @@ interface Session {
   loaded: boolean;
   listens: boolean;
   ownTurns: number;
+  runs: boolean;
 }
 
 const sessions = new Map<string, Session>();
@@ -130,8 +131,14 @@ async function allowed(peer: AcpPeer, session: Session, toolCallId: string): Pro
   return accepted;
 }
 
-async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, long: boolean): Promise<void> {
+async function runOwnTurn(peer: AcpPeer, session: Session, name: string, prompt: string): Promise<void> {
   await new Promise((next) => setTimeout(next, OWN_TURN_MS));
+  session.runs = true;
+  await sendOwnTurn(peer, session, name, prompt);
+  session.runs = false;
+}
+
+async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, prompt: string): Promise<void> {
   session.ownTurns += 1;
   const run = session.ownTurns;
   const toolCallId = `${name}_check`;
@@ -144,7 +151,7 @@ async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, long: 
   }
   send(peer, session, [text(`${name}_note`, "Checking its file."), ...started]);
   touch(session);
-  if (long) {
+  if (prompt.includes("long")) {
     logEntry({ event: "running", session: session.id });
     await new Promise((next) => setTimeout(next, OWN_COMMAND_MS));
     if (run !== session.ownTurns) return;
@@ -152,10 +159,8 @@ async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, long: 
   const accepted = await allowed(peer, session, toolCallId);
   if (run !== session.ownTurns) return;
   send(peer, session, [{ sessionUpdate: "tool_call_update", toolCallId, status: accepted ? "completed" : "failed" }]);
-  if (!accepted) {
-    send(peer, session, tool(`${name}_parallel`, "completed"));
-    return;
-  }
+  if (!accepted) send(peer, session, tool(`${name}_parallel`, "completed"));
+  if (!accepted || prompt.includes("refused model")) return;
   if (REPLY_DELAY_MS > 0) await new Promise((next) => setTimeout(next, REPLY_DELAY_MS));
   send(peer, session, [text(`${name}_answer`, "The background task finished: DONE.")]);
   touch(session);
@@ -248,6 +253,7 @@ serveFakeAcpAgent({
       loaded: false,
       listens: true,
       ownTurns: 0,
+      runs: false,
     };
     touch(session);
     sessions.set(session.id, session);
@@ -305,6 +311,15 @@ serveFakeAcpAgent({
       logEntry({ event: "closed", session: session.id });
     }
     peer.reply(request, {});
+  },
+  "_session/steering": (request, peer) => {
+    if (sessions.get(request.params.sessionId ?? "")?.runs)
+      peer.fail(request, {
+        code: -32602,
+        message: "Invalid params: image content has no data or uri",
+        data: { field: "prompt" },
+      });
+    else peer.reply(request, { outcome: "promptRequired", reason: "noRunningTurn" });
   },
   "session/resume": (request, peer) => {
     if (failure() === "resume") {
@@ -428,7 +443,7 @@ serveFakeAcpAgent({
         ...tool(`${turn}_task`, "completed", { metadata }),
         text(`${turn}_b`, "I started it."),
       ]);
-      if (SENDS_OWN_TURNS) void sendOwnTurn(peer, session, `${turn}_own`, prompt.includes("long"));
+      if (SENDS_OWN_TURNS) void runOwnTurn(peer, session, `${turn}_own`, prompt);
       else session.pending = 1;
     } else {
       send(peer, session, [text(`${turn}_a`, "pong")]);

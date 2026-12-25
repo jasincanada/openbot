@@ -76,6 +76,7 @@ import {
   startsHermesBackgroundWork,
 } from "./acp-flavor";
 import { acpPermissionQuestion } from "./acp-permission-question";
+import { acpSessionRunsTurn } from "./acp-session-steering";
 import {
   contentText,
   foldAcpSubagentTool,
@@ -447,7 +448,8 @@ interface AcpTurn {
   quietStop: boolean;
   stoppedAtUsageLimit: boolean;
   refusedTool: boolean;
-  declinedStep?: true;
+  endpointCheckedAt?: number;
+  seenIdle?: boolean;
   needsFreshSession: boolean;
   accountLink: string | null;
   accountVerification: boolean;
@@ -6651,9 +6653,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           continue;
         }
         checkedAt = Date.now();
-        const recheckMs = Math.min(this.options.endpointCheckMs ?? ACP_ENDPOINT_CHECK_MS, ACP_ENDPOINT_RECHECK_MS);
-        const unreachable =
-          !(yield* endpoint.answers) && !(yield* Effect.sleep(recheckMs).pipe(Effect.andThen(endpoint.answers)));
+        const unreachable = yield* this.#endpointUnreachable(endpoint.answers);
         if (!unreachable || turn.lastActivityAt >= checkedAt || !waitsOnModel(turn)) continue;
         if (thread.activeTurn !== turn || turn.completing || turn.stopped) return;
         this.emit("diagnostic", `${this.#label} could not connect to its model endpoint; ending turn ${turn.id}.`);
@@ -6662,6 +6662,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       yield* this.#endStalledTurn(thread, turn, silentFor, limit);
     }
+  });
+
+  readonly #endpointUnreachable = Effect.fn("AcpAgentClient.endpointUnreachable")(function* (
+    this: AcpAgentClient,
+    answers: Effect.Effect<boolean>,
+  ) {
+    const recheckMs = Math.min(this.options.endpointCheckMs ?? ACP_ENDPOINT_CHECK_MS, ACP_ENDPOINT_RECHECK_MS);
+    return !(yield* answers) && !(yield* Effect.sleep(recheckMs).pipe(Effect.andThen(answers)));
   });
 
   #endpointCheckIn(turn: AcpTurn, endpoint: AcpCustomEndpoint | null | undefined, checkedAt: number): number {
@@ -7055,8 +7063,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (silentFor >= openStepLimit) yield* this.#endStalledTurn(thread, turn, silentFor, openStepLimit);
         continue;
       }
-      const limit = turn.toolItems.size > 0 ? stallLimit : this.#backgroundQuietLimit(thread, turn);
-      if (silentFor >= limit) yield* this.#completeTurn(thread, turn, "completed", null);
+      const limit = turn.toolItems.size > 0 ? stallLimit : ACP_BACKGROUND_TURN_QUIET_MS;
+      if (silentFor < limit) continue;
+      const { lastActivityAt } = turn;
+      if (yield* this.#backgroundReplyComes(thread, turn, silentFor)) continue;
+      if (thread.activeTurn !== turn || turn.stopped || turn.waitingOnUser > 0) continue;
+      if (turn.lastActivityAt !== lastActivityAt) continue;
+      yield* this.#completeTurn(thread, turn, "completed", null);
     }
     thread.backgroundUntil = 0;
     thread.backgroundSince = 0;
@@ -7064,16 +7077,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#threads.get(thread.id) === thread && !thread.activeTurn) yield* this.#threads.markIdle(thread);
   });
 
-  #backgroundQuietLimit(thread: AcpThread, turn: AcpTurn): number {
-    const replyDue =
-      this.#flavor.backgroundReplyAfterStep === true &&
-      !turn.declinedStep &&
-      turn.messages.at(-1)?.type === "toolCall" &&
-      !turn.text.trim();
-    const replyVisible = thread.backgroundTurnsLive || !this.#backgroundSubagentRuns(thread);
-    if (!replyDue || !replyVisible) return ACP_BACKGROUND_TURN_QUIET_MS;
-    return Math.max(ACP_BACKGROUND_TURN_QUIET_MS, this.#turnStallLimit(thread) + (turn.retryWaitMs ?? 0));
-  }
+  readonly #backgroundReplyComes = Effect.fn("AcpAgentClient.backgroundReplyComes")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    turn: AcpTurn,
+    silentFor: number,
+  ) {
+    if (!this.#flavor.steeringTellsRunningTurn || turn.toolItems.size > 0 || turn.text.trim()) return false;
+    if (silentFor >= this.#turnStallLimit(thread) + (turn.retryWaitMs ?? 0)) return false;
+    const runs = yield* providerSync(() => this.#sessionConnection(thread)).pipe(
+      Effect.flatMap((connection) => acpSessionRunsTurn(connection, thread.id)),
+      this.#backgroundTimeout("_session/steering", ACP_STOP_GRACE_MS),
+      Effect.orElseSucceed(() => false),
+    );
+    const idleBefore = turn.seenIdle === true;
+    turn.seenIdle = !runs;
+    if (!runs) return !idleBefore;
+    const endpoint = this.options.customEndpoint?.(thread.currentModelId);
+    if (!endpoint?.answers || this.#endpointCheckIn(turn, endpoint, turn.endpointCheckedAt ?? 0) > 0) return true;
+    turn.endpointCheckedAt = Date.now();
+    return !(yield* this.#endpointUnreachable(endpoint.answers));
+  });
 
   #backgroundSubagentRuns(thread: AcpThread): boolean {
     return this.#runningBackgroundSubagents(thread).length > 0;
@@ -7904,7 +7928,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         result.decision === "approved" ||
         (isRecord(result.permissions) && Object.keys(result.permissions).length > 0));
     const option = bestPermissionOption(params.options, accepted);
-    if (turn && !accepted) turn.declinedStep = true;
     if (turn && accepted && option && toolKind === "edit" && this.#flavor.approvedEditSweep) {
       turn.approvedEdits.push({
         id: toolCallId,

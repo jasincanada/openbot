@@ -366,6 +366,7 @@ async function slowReplies(workspace: string): Promise<void> {
   client.start();
   const answered = await startThread(client, { cwd: workspace });
   const declined = await startThread(client, { cwd: workspace });
+  const failing = await startThread(client, { cwd: workspace });
   client.on("request", (request) =>
     client.respond(request.id, { decision: getString(request.params, "threadId") === declined ? "decline" : "accept" }),
   );
@@ -393,21 +394,27 @@ async function slowReplies(workspace: string): Promise<void> {
       endedAfterStepMs: Date.now() - stepEndedAt,
     };
   };
-  const [slow, refused] = await Promise.all([
+  const [slow, refused, failed] = await Promise.all([
     ownTurn(answered, "background shell sibling"),
     ownTurn(declined, "background shell"),
+    ownTurn(failing, "background shell refused model"),
   ]);
-  report.slowReplies = { slow, refused };
+  report.slowReplies = { slow, refused, failed };
   assert.deepEqual(
     [slow.status, slow.lastText, slow.ownTurns, slow.subagents],
     ["completed", "The background task finished: DONE.", 1, ["running"]],
     "A reply that starts late after a step stays in the same turn, also while another subagent runs.",
   );
-  assert.deepEqual([refused.status, refused.lastText], ["completed", null]);
-  assert.ok(
-    refused.endedAfterStepMs < REPLY_STALL_MS,
-    `A turn with a declined step does not wait for a reply, also when a parallel step ends later: ${refused.endedAfterStepMs} ms.`,
-  );
+  for (const [reason, turn] of [
+    ["the user declined a step", refused],
+    ["the model refused the call after a step", failed],
+  ] as const) {
+    assert.deepEqual([turn.status, turn.lastText], ["completed", null]);
+    assert.ok(
+      turn.endedAfterStepMs < REPLY_STALL_MS,
+      `OpenBot does not wait for a reply when ${reason}: ${turn.endedAfterStepMs} ms.`,
+    );
+  }
 }
 
 async function heldReadThread(
