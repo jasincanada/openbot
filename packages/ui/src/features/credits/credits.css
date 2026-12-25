@@ -321,8 +321,9 @@ svg.credit-target-logo {
   justify-items: center;
   gap: 2px;
   height: auto;
+  width: var(--credit-stop-step);
   min-height: 0;
-  padding: 2px var(--openbot-space-1);
+  padding: 2px 0;
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   font-variant-numeric: tabular-nums;
@@ -359,7 +360,19 @@ svg.credit-target-logo {
 .credit-page .credit-stop[data-active] {
   color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-semibold);
-  scale: 1.12;
+  scale: var(--credit-stop-active-scale);
+}
+
+.credit-page .credit-stop:not([data-crowded]) {
+  z-index: 1;
+}
+
+.credit-page .credit-stop-label {
+  padding-inline: var(--openbot-space-1);
+}
+
+.credit-page .credit-stop[data-crowded] .credit-stop-label {
+  visibility: hidden;
 }
 
 .credit-slider-field .ui-slider-header {
@@ -519,6 +532,7 @@ svg.credit-target-logo {
 
 .credit-split-side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   justify-items: center;
   gap: var(--openbot-space-4);
@@ -529,6 +543,7 @@ svg.credit-target-logo {
 }
 
 .credit-split-price {
+  flex-wrap: wrap;
   justify-content: center;
 }
 
@@ -544,6 +559,33 @@ svg.credit-target-logo {
 
 .credit-page .credit-split-pay {
   width: 100%;
+}
+
+@container credit-packs (width < 720px) {
+  .credit-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .credit-split-amount {
+    flex-wrap: wrap;
+    margin: 0;
+  }
+
+  .credit-split-side {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--openbot-border-strong);
+  }
+
+  .credit-split-side .credit-after {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .credit-split-side .credit-after-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .credit-pack-grid {
@@ -770,10 +812,12 @@ svg.credit-target-logo {
   bottom: var(--openbot-space-3);
   left: var(--openbot-space-3);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--openbot-space-2);
   min-height: 52px;
+  padding-block: var(--openbot-space-2);
   padding-inline: var(--openbot-space-4) var(--openbot-space-3);
   border-radius: var(--openbot-radius-lg);
   background: oklch(from var(--credit-tier) calc(l - 0.34) calc(c * 0.8) h / 0.42);

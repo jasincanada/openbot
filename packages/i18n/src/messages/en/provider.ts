@@ -124,6 +124,9 @@ export const messages = defineMessages("provider", {
   "provider.picker.customCounts": "{endpoints} · {agents}",
   "provider.picker.agentModel": "Agent model",
   "provider.picker.model": "Model",
+  "provider.picker.threadModel": "Thread model",
+  "provider.picker.threadOnly": "Only this thread",
+  "provider.picker.sameAsAgent": "Same as agent",
   "provider.picker.title": "Choose agent model",
   "provider.picker.providers": "Model providers",
   "provider.picker.downloading": "Downloading {percent}",
@@ -145,7 +148,7 @@ export const messages = defineMessages("provider", {
   "provider.picker.endpointModelsInCustom": "{name} runs your custom endpoints. Their models are on the Custom tab.",
   "provider.picker.showCustomModels": "Show models",
   "provider.picker.museNoModels":
-    "Muse sent no models for this account. Muse may not be available in the country where this agent runs. Choose a model from another provider.",
+    "Muse Code sent no models for this account. Muse Code may not be available in the country where this agent runs. Choose a model from another provider.",
   "provider.picker.customEmpty":
     "Add an OpenAI-compatible endpoint — a model server on this computer, or any service with a base URL and a key.",
   "provider.picker.customPending":
@@ -158,6 +161,7 @@ export const messages = defineMessages("provider", {
   "provider.picker.usageLimitResets": "{limit} · Resets {time}",
   "provider.picker.usageLimitLabel": "{name}, usage limit reached",
   "provider.picker.usageLimitResetsLabel": "{name}, usage limit reached, resets {time}",
+  "provider.picker.thinking": "Thinking",
   "provider.picker.effort": "Effort",
   "provider.picker.effortLabel": "Agent reasoning effort",
   "provider.picker.effortFixed": "{effort}, set by {provider}",
@@ -188,8 +192,8 @@ export const messages = defineMessages("provider", {
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Persistent",
 
-  "provider.museKey.title": "Meta API key for Muse",
-  "provider.museKey.description": "Save a Meta API key on the host, or use the Muse CLI to sign in.",
+  "provider.museKey.title": "Meta API key for Muse Code",
+  "provider.museKey.description": "Save a Meta API key on the host, or use the Muse Code CLI to sign in.",
   "provider.museKey.label": "Meta API key",
   "provider.geminiKey.title": "Gemini API key",
   "provider.geminiKey.description":
@@ -199,7 +203,7 @@ export const messages = defineMessages("provider", {
   "provider.geminiKey.label": "Gemini API key",
   "provider.claudeKey.title": "Anthropic API key",
   "provider.claudeKey.description":
-    "Save an Anthropic API key on the host. Anthropic bills each request to the key's API credit, not to your Claude plan. To use it for an agent, select the API key account in the agent's model menu. When Claude is not signed in, all agents use the key.",
+    "Save an Anthropic API key on the host. Anthropic bills each request to the key's API credit, not to your Claude plan. To use it for an agent, select the API key account in the agent's model menu. If you never signed in to Claude, or you disconnect it, all agents use the key. If your Claude sign-in expires, agents on that account stop until you sign in again.",
   "provider.claudeKey.label": "Anthropic API key",
   "provider.codexKey.title": "Log in with an OpenAI API key",
   "provider.codexKey.description":
@@ -318,6 +322,9 @@ export const messages = defineMessages("provider", {
   "provider.settings.noMatch": 'No provider matches "{query}".',
   "provider.settings.noConnectedMatch": 'No connected provider matches "{query}".',
   "provider.settings.defaultHint": "New agents start with this provider.",
+  "provider.settings.defaultModel": "Default model",
+  "provider.settings.defaultModelHint": "New agents start with this model.",
+  "provider.settings.useRecommended": "Use recommended",
   "provider.settings.accountsWaiting": {
     one: "{accounts} · {count} needs sign-in",
     other: "{accounts} · {count} need sign-in",
@@ -356,11 +363,14 @@ export const messages = defineMessages("provider", {
   "provider.settings.geminiKeyReplacesAccount":
     "A saved Gemini API key is used instead of a Google sign-in. To use a Google plan and its models, remove the key.",
   "provider.settings.claudeKeyInUse":
-    "Anthropic bills the key's API credit, not your Claude plan. Select the API key account in an agent's model menu. When Claude is not signed in, all agents use the key.",
+    "Anthropic bills the key's API credit, not your Claude plan. Select the API key account in an agent's model menu. If you never signed in to Claude, or you disconnect it, all agents use the key. If your Claude sign-in expires, agents on that account stop until you sign in again.",
   "provider.settings.codexKeyInUse":
     "ChatGPT uses this key, not your ChatGPT plan. OpenAI bills each request to the key. The plan's usage is not shown.",
   "provider.settings.codexKeyAlternative": "Or log in with an OpenAI API key. OpenAI bills each request to the key.",
-  "provider.settings.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
+  "provider.settings.claudeKeyAlternative":
+    "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
+  "provider.settings.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
+  "provider.settings.museKeyInUse": "Muse Code uses this key, not your sign-in. To use your sign-in, remove the key.",
   "provider.settings.addKey": "Add key",
   "provider.settings.changeKey": "Change key",
   "provider.settings.runtime": "Runtime",
@@ -461,7 +471,7 @@ export const messages = defineMessages("provider", {
   "provider.settings.deleteOn":
     "Turns {name} off and deletes the CLI that OpenBot downloaded. Accounts, sign-ins and agents stay.",
   "provider.settings.deleteOff":
-    "Deletes the CLI that OpenBot downloaded for {name} ({size}). Accounts, sign-ins and agents stay.",
+    "Deletes the CLI that OpenBot downloaded ({size}). Accounts, sign-ins and agents stay.",
   "provider.settings.removeDownloadFailed": "Could not remove the download.",
   "provider.settings.endpoints": "Endpoints",
   "provider.settings.noEndpoints": "No endpoints.",

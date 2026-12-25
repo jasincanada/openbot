@@ -147,7 +147,7 @@ the check fails and the last completed report stays on the PR.
 
 ### The reviewer
 
-NorbiAI uses `claude-opus-5-5` through Claude Code CLI (`claude`) on the runner Mac, always at `high`
+NorbiAI uses `claude-opus-5-6` through Claude Code CLI (`claude`) on the runner Mac, always at `high`
 effort.
 
 The [workflow](.github/workflows/norbiai-review.yml) loads the runner, the
@@ -174,7 +174,7 @@ they fit. Each prompt has a limit of 180,000 bytes, including rules, PR details 
 This leaves space for the CLI to add its own text. The runner masks known keys, bearer tokens and
 quoted credential values before it divides a diff. If three lines of context still do not fit, the
 runner reviews the changes in sections, one at a time. It keeps file changes together when possible.
-The first section also checks open findings. All sections share a 15-minute limit. Each must return
+The first section also checks open findings. All sections share a 45-minute limit. Each must return
 a valid result with the unique code at the end of its prompt. A missing code or a failed section
 leaves the previous report in place.
 For a review with multiple sections, `meta.sections` gives the total and `meta.completed` gives the
@@ -212,18 +212,21 @@ its base does not have the code unit that holds the bug, and its change adds tha
 unit is the declaration, class member, switch case or object property around the target lines. If
 one unit is 150 lines or more, the benchmark goes into its outermost block that holds the target
 lines. The result file gives the added lines in `added`. The fixed review gets the real fix as its
-change. A blocker after the fix is then a possible false alarm. Each run has a separate temporary repository
-with a neutral title and no original commit messages, prior findings or expected answers.
+change, with the real title and body of the fix pull request from
+[`norbiai-review-case-prs.json`](scripts/norbiai-review-case-prs.json), as CI sends them. A blocker
+after the fix is then a possible false alarm. The broken review gets a neutral title and no body,
+because the real text describes the bug. Each run has a separate temporary repository with no
+original commit messages, prior findings or expected answers.
 
 - Add `--case=34502` for one pair. By default, the benchmark reads the local runner, profile and
   directory rules once at the start. To compare the same cases across the input reduction,
   run with `--reviewer=bf21c48fad` and then with `--reviewer=937dc880fc`.
-- Add `--live` to use the signed-in local `claude` with `claude-opus-5-5` at high effort. A full
+- Add `--live` to use the signed-in local `claude` with `claude-opus-5-6` at high effort. A full
   benchmark uses 40 reviews in sequence. GitHub stays local to the test. The benchmark does not run in CI.
 - Read `.openbot-build/norbiai-review-bench-*.json`. Only a complete live run gives a score.
   A match needs a blocker in the expected file and line range. Its text must match patterns for
   both the trigger and the failure. The PR title alone cannot give a match.
-  `failedReviews` lists reviews that did not complete, for example after the 15-minute limit. A
+  `failedReviews` lists reviews that did not complete, for example after the 45-minute limit. A
   failed review counts as a miss or as a blocked fix. `missed` lists cases without a match.
   `blockedAfterFix` lists fixes with any blocker.
   `repeatedAfterFix` lists fixes that still match the original issue. Check the recorded findings

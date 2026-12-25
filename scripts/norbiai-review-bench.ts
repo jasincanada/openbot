@@ -14,6 +14,7 @@ import {
   type TSModuleBlock,
   Visitor,
 } from "oxc-parser";
+import fixPullRequestData from "./norbiai-review-case-prs.json";
 import { type ReviewCase, reviewCases } from "./norbiai-review-cases";
 import { git, makeClaudeStream, readObjectArray, reviewFixture } from "./norbiai-review-e2e";
 
@@ -33,6 +34,14 @@ type Variant = "before" | "after";
 type ReviewerFiles = ReadonlyMap<string, Buffer>;
 type Span = { start: number; end: number };
 type Scope = Program | BlockStatement | StaticBlock | ClassBody | TSModuleBlock | SwitchStatement | ObjectExpression;
+
+const fixPullRequests = new Map(Object.entries(fixPullRequestData));
+
+function fixPullRequest({ pr }: ReviewCase) {
+  const fix = fixPullRequests.get(String(pr));
+  assert(fix, `Missing the title and body of #${pr}.`);
+  return fix;
+}
 
 function describesBug(sample: ReviewCase, text: string) {
   return sample.trigger.test(text) && sample.failure.test(text);
@@ -210,10 +219,11 @@ function review(pair: ReturnType<typeof prepare>, variant: Variant, index: numbe
     const run = reviewFixture(dir, repo, baseSha);
     const line = pair.lines[variant];
     const expected = live ? null : control(dir, sample, line, variant, index);
+    const pullRequest = variant === "after" ? fixPullRequest(sample) : { title: sample.title, body: "" };
     const result = run(headSha, {
-      title: sample.title,
+      ...pullRequest,
       exitCode: null,
-      env: { FULL_REVIEW: "true", GITHUB_REPOSITORY: "offline/review", REVIEW_TIMEOUT_MS: "900000" },
+      env: { FULL_REVIEW: "true", GITHUB_REPOSITORY: "offline/review", REVIEW_TIMEOUT_MS: "2700000" },
     });
     const { data, meta } = result.posted();
     const { tokens, seconds, toolCalls } = meta;
@@ -233,7 +243,7 @@ function review(pair: ReturnType<typeof prepare>, variant: Variant, index: numbe
     }
     assert(data.status === "pass" || data.status === "fail");
     assert.equal(meta.effort, "high");
-    assert.equal(meta.model, "claude-opus-5-5");
+    assert.equal(meta.model, "claude-opus-5-6");
     assert.equal(data.scope, "full");
     const findings = readObjectArray(data.findings);
     const blockers = findings.filter((item) => item.severity === "blocker");
@@ -250,6 +260,8 @@ function review(pair: ReturnType<typeof prepare>, variant: Variant, index: numbe
       const prompt = readFileSync(join(dir, "input"), "utf8");
       const code = readFileSync(join(repo, sample.file), "utf8").split("\n")[line - 1];
       assert(code?.trim() && prompt.includes(`+${code}\n`), `Missing target line in #${sample.pr} ${variant}`);
+      assert(prompt.includes(pullRequest.title), `Missing title in #${sample.pr} ${variant}`);
+      assert.equal(prompt.includes("## What changed"), variant === "after", `Wrong body in #${sample.pr} ${variant}`);
       for (const answer of [sample.issue, sample.fix, pair.before.slice(0, 12), `#${sample.pr}`, "case-finding"])
         assert(!prompt.includes(answer));
       assert.equal(matched, expected === "target");
@@ -269,6 +281,7 @@ function main() {
   );
   assert.equal(reviewCases.length, 20);
   assert.equal(new Set(reviewCases.map((c) => c.pr)).size, reviewCases.length);
+  assert.deepEqual([...fixPullRequests.keys()].sort(), reviewCases.map((c) => String(c.pr)).sort());
   assert(samples.length, "No matching benchmark case.");
   if (revision) source("merge-base", "--is-ancestor", revision, "HEAD");
   const rules = source("ls-tree", "-r", "--name-only", revision ?? "HEAD")
@@ -294,7 +307,14 @@ function main() {
   mkdirSync(out, { recursive: true });
   const version = (file: string) =>
     execFileSync("git", ["hash-object", "--stdin"], { input: files.get(file), encoding: "utf8" }).trim();
-  const reviewer = { runner: version(runner), profile: version(profile), model: "claude-opus-5-5", effort: "high" };
+  const cases = source("hash-object", "scripts/norbiai-review-case-prs.json").trim();
+  const reviewer = {
+    runner: version(runner),
+    profile: version(profile),
+    cases,
+    model: "claude-opus-5-6",
+    effort: "high",
+  };
   const started = new Date().toISOString();
   const save = () => {
     const complete = results.length === pairs.length;

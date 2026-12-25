@@ -49,6 +49,7 @@ export interface WorkerBindings {
   LIVE_ACTIVITY_RATE_LIMITER?: RateLimit;
   FEEDBACK_RATE_LIMITER?: RateLimit;
   WATCH_TICKET_RATE_LIMITER?: RateLimit;
+  EXTENSION_TICKET_RATE_LIMITER?: RateLimit;
   AUTH_IP_RATE_LIMITER?: RateLimit;
   AUTH_TICKET_IP_RATE_LIMITER?: RateLimit;
   CONTACT_IP_RATE_LIMITER?: RateLimit;
@@ -332,7 +333,7 @@ export interface ContactMessageDelivery {
 
 export type EmailVerificationResult =
   | { status: "verified"; session: { sessionToken: string; user: AuthUser }; created: boolean }
-  | { status: "invalid" | "expired" | "too_many_attempts" };
+  | { status: "invalid" | "expired" | "earlier_code_expired" | "too_many_attempts" };
 
 export type EmailChallengeDeliveryState = "pending" | "sent" | "failed";
 
@@ -344,7 +345,7 @@ export interface EmailChallengeRecord {
   deliveryState: EmailChallengeDeliveryState;
 }
 
-export type SessionReads = "replica" | "primary" | "strict";
+export type SessionReads = "replica" | "primary" | "fresh" | "strict";
 
 export interface AuthRepository {
   listAccountSessions(

@@ -214,7 +214,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 const arg = (flag) => args[args.indexOf(flag) + 1];
 const settings = JSON.parse(readFileSync(arg("--settings"), "utf8"));
-assert.equal(arg("--model"), "claude-opus-5-5");
+assert.equal(arg("--model"), "claude-opus-5-6");
 assert.equal(arg("--tools"), "Read,Grep,Glob,Bash");
 assert.equal(arg("--permission-mode"), "dontAsk");
 assert.equal(arg("--permission-prompts"), "none");
@@ -414,7 +414,7 @@ function runRunner(repoDir: string, binDir: string, stepPath: string, envOverrid
       GITHUB_RUN_ID: "555",
       GH_TOKEN: "test-token",
       PR_NUMBER: "42",
-      MODEL: "claude-opus-5-5",
+      MODEL: "claude-opus-5-6",
       TRIGGER_COMMENT_ID: "",
       FULL_REVIEW: "false",
       REVIEW_TIMEOUT_MS: "10000",
@@ -1052,6 +1052,36 @@ function main(): void {
     assert.equal(combined.posted().data.status, "error");
     assert.deepEqual(combined.deletedCommentIds, []);
     check("section-findings", "Kept blockers from every section and rejected conflicting results.");
+
+    const withIds = (item: JsonObject, count: number) =>
+      Array.from({ length: count }, (_, index) => ({ ...item, id: `${item.id}-${index + 1}` }));
+    const respond = (findings: JsonObject[]) => ({ stdout: makeClaudeStream({ ...pass, findings }, 1) });
+    const fullReport = withIds(blocker, 25);
+    const atLimit = run(commit2Sha, { responses: [respond(fullReport)], exitCode: 1 });
+    assert.equal(atLimit.posted().data.status, "fail");
+    assert.deepEqual(atLimit.posted().data.findings, fullReport);
+    const reread = run(commit2Sha, {
+      comments: [reviewComment(101, atLimit.postedComments[0] ?? "")],
+      responses: [respond(fullReport)],
+      exitCode: 1,
+    });
+    assert.deepEqual(reread.posted().data.findings, fullReport);
+    const overLimit = run(commit2Sha, { responses: [respond(withIds(blocker, 26))], exitCode: 1 });
+    assert.equal(overLimit.posted().data.status, "error");
+    const lateBlockers = withIds({ ...lateBlocker, id: "late" }, 15);
+    const trimmed = run(large, {
+      base: sensitive,
+      responses: [respond(withIds(advisory, 15)), respond(lateBlockers)],
+      exitCode: 1,
+    });
+    assert.deepEqual(trimmed.posted().data.findings, [...lateBlockers, ...withIds(advisory, 10)]);
+    const crowded = run(large, {
+      base: sensitive,
+      responses: [respond(withIds(blocker, 15)), respond(lateBlockers)],
+      exitCode: 1,
+    });
+    assert.equal(crowded.posted().data.error, "Too many blockers in one review. Split the changes.");
+    check("findings-limit", "Posted and reread 25 findings. Kept blockers first and rejected more than 25.");
 
     const giant = commit({
       "src/feature/one big file.txt": `first\n${"中🙂".repeat(40_000)}\n${"next\n".repeat(26_000)}last\n`,

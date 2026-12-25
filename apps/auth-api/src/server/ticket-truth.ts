@@ -9,7 +9,7 @@ import type { HostTruthSessionAnswer, HostTruthStartAnswer } from "./host-truth-
 import { clientBookmarkD1 } from "./observed-d1";
 import { SessionCache } from "./session-cache";
 import type { SessionTruthTicketInput, SessionTruthTicketRead } from "./session-truth-store";
-import { sendTruthCounts, TRUTH_COUNTER_SEND_MS, type TruthCounterBindings, truthCounterSink } from "./truth-counters";
+import { countTruthLater, type TruthCounterBindings } from "./truth-counters";
 import type { TruthAnswerKey, TruthLocalCache } from "./truth-local-cache";
 
 type TicketTruthMode = "compare" | "read";
@@ -97,7 +97,6 @@ const DEFAULT_SAMPLE = 100;
 const DEFAULT_READ_WAIT_MS = 150;
 const MAX_READ_WAIT_MS = 5_000;
 const OBJECT_CALL_LIMIT = "2 seconds";
-const COUNT_FLUSH_MS = 300_000;
 const REPAIR_GAP_MS = 60_000;
 const REPAIRS_KEPT = 10_000;
 const DIRECTORY_MEMO_LIMIT = 10_000;
@@ -113,10 +112,6 @@ const decodeDirectoryEntry = Schema.decodeUnknownOption(
 );
 
 const directory = new Map<string, RemoteSessionDirectoryEntry>();
-const pendingCounts: { readonly counts: Map<string, number>; flushedAt: number | null } = {
-  counts: new Map<string, number>(),
-  flushedAt: null,
-};
 const repairs = new Map<string, number>();
 
 function ticketTruthMode(value: string | undefined): TicketTruthMode | null {
@@ -129,35 +124,13 @@ function positive(value: string | undefined, fallback: number, limit: number): n
   return Number.isSafeInteger(parsed) && parsed > 0 ? Math.min(parsed, limit) : fallback;
 }
 
-function flushCounts(bindings: TruthCounterBindings, database: D1Database, now: number): Effect.Effect<void> {
-  if (pendingCounts.counts.size === 0) return Effect.void;
-  const counts = Object.fromEntries(pendingCounts.counts);
-  pendingCounts.counts.clear();
-  pendingCounts.flushedAt = now;
-  return sendTruthCounts(bindings, database, "host", now, counts).pipe(
-    Effect.flatMap((counted) =>
-      counted ? Effect.void : Effect.sync(() => console.error("Ticket truth counters could not be written.")),
-    ),
-  );
-}
-
 function countLater(
   bindings: TruthCounterBindings,
   database: D1Database,
   now: number,
   kind: string,
 ): Effect.Effect<void> {
-  pendingCounts.flushedAt ??= now;
-  pendingCounts.counts.set(kind, (pendingCounts.counts.get(kind) ?? 0) + 1);
-  const flushMs = truthCounterSink(bindings) ? TRUTH_COUNTER_SEND_MS : COUNT_FLUSH_MS;
-  return now - pendingCounts.flushedAt >= flushMs ? flushCounts(bindings, database, now) : Effect.void;
-}
-
-export function flushTicketTruthCounts(
-  bindings: Pick<TicketTruthBindings, "DB" | "TRUTH_COUNTERS" | "TRUTH_COUNTER_SINK">,
-  now: number,
-): Effect.Effect<void> {
-  return flushCounts(bindings, bindings.DB, now);
+  return countTruthLater(bindings, database, "host", now, [kind]);
 }
 
 function claimRepair(key: string, now: number): boolean {
