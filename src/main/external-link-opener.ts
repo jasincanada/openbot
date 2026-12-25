@@ -181,7 +181,6 @@ function startProgram(
       shell: false,
       detached: true,
       stdio: "ignore",
-      windowsHide: true,
       env: { ...process.env, ...env },
     });
     child.once("error", reject);

@@ -21,7 +21,6 @@ export const restartOutsideWindowsPackage = Effect.fn("restartOutsideWindowsPack
     const child = spawn(explorer, [target], {
       detached: true,
       stdio: "ignore",
-      windowsHide: true,
       env: { ...environment, [RESTART_MARKER]: "1" },
     });
     child.once("error", () => resume(Effect.succeed(false)));
