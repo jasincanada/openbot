@@ -180,6 +180,7 @@ import {
   type TakeoverPageChange,
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
+  UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE,
   uiBlockPromptResult,
   unknownLoginNote,
   unknownLoginWaitNote,
@@ -190,6 +191,7 @@ import {
   vaultLateAnswerText,
   vaultPromptResult,
   vaultRequestFormSpec,
+  WORKFLOW_STEP_QUESTION_OPEN_NOTE,
 } from "./prompts";
 import { compactRuntimeApproval, compactRuntimeQuestion } from "./runtime-snapshot";
 import { isDynamicToolCall } from "./thread-items";
@@ -228,6 +230,7 @@ interface PendingPrompt {
   heldForOwner?: true;
   keptAfterMessage?: true;
   subagent?: true;
+  workflowStepId?: string;
 }
 
 function closesForUserMessage(
@@ -284,16 +287,33 @@ function leavesEmailUnsent(pending: PendingPrompt): boolean {
   return pending.uiBlock?.confirmed?.sendsEmail === true && !pending.sendTried;
 }
 
+function asksForDecision(pending: PendingPrompt): boolean {
+  const block = pending.uiBlock;
+  return block?.spec.type === "confirm" || block?.vault !== undefined || isPlanApprovalRequest(pending.params);
+}
+
+function closesWithWorkflowStep(pending: PendingPrompt): boolean {
+  const block = pending.uiBlock;
+  return (
+    pending.responseKind !== "mcp-elicitation" &&
+    !asksForDecision(pending) &&
+    !block?.confirmed &&
+    !block?.apiKey &&
+    !block?.location &&
+    !block?.health
+  );
+}
+
 function openCardNote(pending: PendingPrompt): string | undefined {
   if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
   if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
+  if (pending.workflowStepId) return WORKFLOW_STEP_QUESTION_OPEN_NOTE;
   return staysOpenForNextCard(pending) ? CONFIRM_CARD_OPEN_NOTE : undefined;
 }
 
 function unansweredNote(pending: PendingPrompt): string | undefined {
-  const asksForDecision =
-    pending.uiBlock?.spec.type === "confirm" || pending.uiBlock?.vault || isPlanApprovalRequest(pending.params);
-  return asksForDecision ? undefined : UNANSWERED_QUESTION_NOTE;
+  if (asksForDecision(pending)) return undefined;
+  return pending.workflowStepId ? UNANSWERED_WORKFLOW_STEP_QUESTION_NOTE : UNANSWERED_QUESTION_NOTE;
 }
 
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
@@ -943,6 +963,7 @@ export interface RoutineAttention {
   markNeedsAttention(turnId: string | null): void;
   markRunningForTurn(turnId: string | null): void;
   runsTurn(turnId: string): boolean;
+  workflowStepOfTurn?(turnId: string): string | null;
 }
 
 export interface AttentionBrowserHost {
@@ -3340,6 +3361,10 @@ export class AttentionRegistry {
 
   #publishPrompt(pending: PendingPrompt): void {
     const { id, turnId, publicThreadId, agentId, questions, subagent } = pending;
+    const takesLateAnswer = this.#lateAnswerTarget(agentId, publicThreadId) !== null;
+    const workflowStepId =
+      takesLateAnswer && closesWithWorkflowStep(pending) ? this.#routines.workflowStepOfTurn?.(turnId) : null;
+    if (workflowStepId) pending.workflowStepId = workflowStepId;
     this.#prompts.set(id, pending);
     this.#routines.markNeedsAttention(turnId);
     this.#emit({
@@ -3798,6 +3823,17 @@ export class AttentionRegistry {
     if (changed) this.#emitRuntimeSnapshot();
   }
 
+  expireWorkflowStepQuestions(workflowStepId: string): void {
+    let changed = false;
+    for (const [requestId, pending] of this.#prompts) {
+      if (pending.workflowStepId !== workflowStepId || !outlivesTurn(pending) || pending.saving) continue;
+      this.#expirePrompt(requestId, pending);
+      this.#noteClosedPrompt(pending);
+      changed = true;
+    }
+    if (changed) this.#emitRuntimeSnapshot();
+  }
+
   expireDetached(agentId: string | null, publicThreadId: string | null): void {
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
@@ -3923,12 +3959,12 @@ export class AttentionRegistry {
     if (!target) return;
     const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
     const providerLimitMs = Math.min(...deadlines);
-    const note = providerLimitMs < this.#userAnswerLimitMs ? undefined : unansweredNote(pending);
+    const hadFullAnswerTime = providerLimitMs >= this.#userAnswerLimitMs;
     const detach: NonNullable<PendingPrompt["detach"]> = { target };
     const leaveTurn = () => {
       if (pending.saving && providerLimitMs > this.#userAnswerLimitMs)
         detach.timer = setTimeout(leaveTurn, SAVING_RECHECK_MS);
-      else this.#detachPrompt(request.id, pending, target, note);
+      else this.#detachPrompt(request.id, pending, target, hadFullAnswerTime ? unansweredNote(pending) : undefined);
     };
     detach.timer = setTimeout(leaveTurn, Math.min(this.#userAnswerLimitMs, providerLimitMs));
     pending.detach = detach;

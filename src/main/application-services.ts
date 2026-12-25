@@ -3571,6 +3571,7 @@ export async function createApplicationServices({
         mailbox.resolveAttachment(attachmentId).pipe(Effect.map((file) => file?.path ?? null)),
       attachmentFile: (attachmentId) => mailbox.resolveAttachment(attachmentId),
       stopDelivery: stopHandoff,
+      agentStepEnded: (stepId) => service.closeWorkflowStepQuestions(stepId),
       generateText: (request) =>
         service.generateWorkflowText(request).pipe(
           Effect.mapError((failure) => ({

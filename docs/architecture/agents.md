@@ -2247,6 +2247,14 @@ cannot run after a corrected one, and it does not leave its turn while the actio
 their turn until the answer: permission approvals, secret questions, app forms, location and health
 cards, and a question in a chat with no route for a late answer.
 
+A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
+(`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
+went on without it. A step can go on in a second turn that corrects its answer fields, so the end of the
+step closes the question, not the end of the turn. Before that, the question stays open, and an answer after
+the limit arrives in the chat as a new message. The agent's next user message says that the question closed.
+Confirm, email, API key and Vault cards of a step stay open as in a chat. A step in its own thread holds its
+turn until the answer.
+
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
 a text question, the relay queues a message from the asker for the requester, or for the side thread

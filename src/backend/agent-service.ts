@@ -4674,6 +4674,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#emit({ type: "routines-changed", agentId });
   }
 
+  closeWorkflowStepQuestions(workflowStepId: string): void {
+    this.#attention.expireWorkflowStepQuestions(workflowStepId);
+  }
+
   turnStoppedByPerson(agentId: string, turnId: string): boolean {
     return this.#tasks.reportBriefs(agentId).stoppedTurns.includes(turnId);
   }

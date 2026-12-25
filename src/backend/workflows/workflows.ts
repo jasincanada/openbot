@@ -360,6 +360,7 @@ export interface WorkflowsDependencies {
   filePath?: (attachmentId: string) => Effect.Effect<string | null, { readonly cause: unknown }>;
   attachmentFile?: (attachmentId: string) => Effect.Effect<MessagingAnswerFile | null, { readonly cause: unknown }>;
   stopDelivery(agentId: string, deliveryId: string): Effect.Effect<void, { readonly cause: unknown }>;
+  agentStepEnded?: (stepId: string) => void;
   generateText(request: WorkflowTextRequest): Effect.Effect<string, { readonly message: string }>;
   chooseTextModel?: (
     request: Omit<WorkflowTextRequest, "prompt">,
@@ -598,6 +599,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const settle = (step: StoredWorkflowStep, end: WorkflowStepEnd) => {
           queuedSteps.delete(step.id);
           const ended = runs.settleStep(step.id, end, now());
+          if (ended && step.kind === "agent") dependencies.agentStepEnded?.(step.id);
           if (ended) changed(step.workflowId);
           return ended;
         };
