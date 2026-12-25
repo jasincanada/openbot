@@ -1,10 +1,10 @@
 {
-  "version": "0.93.0",
+  "version": "0.96.3",
   "highlights": [
-    "Update your joined server to 0.93.0 to use the new server features.",
-    "Agents can join Google Meet calls, answer spoken questions and save a transcript and a summary.",
-    "Read selected text aloud from any app, and edit Excel cells in the chat side panel.",
-    "Keep chatting while routines run in their own threads, and give a routine an end time.",
-    "Agent memories have an archive, and Outlook Mail and Outlook Calendar are in Marketplace."
+    "Update your joined server to 0.96.3 to use the new server features and fixes.",
+    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
+    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
+    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
+    "Files that an agent attaches to a reply now show below the text."
   ]
 }

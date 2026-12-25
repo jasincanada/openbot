@@ -16,9 +16,10 @@ import {
   GROK_BOT_EXPORT_URL,
 } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
+import { appLanguageOption } from "@openbot/i18n/languages";
 import { analyticsOnByDefault } from "@openbot/telemetry";
 import { Effect } from "effect";
-import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
+import { app, type BrowserWindow, type OpenDialogOptions, type WebContents } from "electron";
 import { version as developmentVersion } from "../../../package.json";
 import type { AgentService } from "../../backend/agent-service";
 import type { BrowserHost } from "../../backend/browser-host";
@@ -32,9 +33,11 @@ import type { ApprovalAutomation } from "../approval-automation-store";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
 import { feedbackFacts } from "../feedback";
+import { showOpenDialog } from "../file-dialog";
 import { listInstalledFonts } from "../installed-fonts";
 import type { InterfaceSizeService } from "../interface-size-service";
 import type { LanguageService } from "../language-service";
+import { fileWindowsWork } from "../linux-file-window";
 import { aboveAppsScreenSupport } from "../linux-wayland-output";
 import type { LogoColorService } from "../logo-color-service";
 import { MAC_PERMISSION_URLS } from "../mac-permission-urls";
@@ -43,6 +46,7 @@ import { isTailscaleConnected } from "../private-network-detection";
 import type { RemoteNetworkRoutePreferenceStore } from "../remote-network-route-preference-store";
 import type { RemoteSessionCache } from "../remote-session-cache";
 import type { RemoteSessionReusePreferenceStore } from "../remote-session-reuse-preference-store";
+import { analyzeSetupHistory, setupHistoryPrompts } from "../setup-history";
 import { readSetupState, writeSetupState } from "../setup-store";
 import { systemHourCycle } from "../system-hour-cycle";
 import type { TelemetrySwitch } from "../telemetry-preference";
@@ -63,6 +67,7 @@ import {
   parseRemoteSessionReusePreference,
   parseRendererTimingReport,
   parseSetup,
+  parseSetupHistoryProvider,
   parseTelemetryPreference,
 } from "./app-inputs";
 import { stringPayload } from "./validation";
@@ -110,11 +115,18 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string | ((translate: A
 
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { DOWNLOAD_URL } from "../download-url";
+import { drawsWithoutGpu } from "../gpu-compositing";
 import { openHttpLink } from "../message-link-relay";
 import type { ResourceMonitor } from "../resource-monitor";
 import type { StartupTiming } from "../startup-timing";
 import type { TraceFile } from "../trace-file";
-import { eventPayloadHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import {
+  authorizedHandler,
+  eventPayloadHandler,
+  handler,
+  type IpcGroupHandlers,
+  payloadHandler,
+} from "./define-ipc-group";
 
 export interface AppIpcDependencies {
   service: AgentService;
@@ -201,7 +213,7 @@ export function appIpcHandlers({
           throw new Error(`Unsupported desktop platform: ${platform}`);
         }
         const version = app.isPackaged ? app.getVersion() : developmentVersion;
-        const softwareRendering = !app.getGPUFeatureStatus().gpu_compositing.startsWith("enabled");
+        const softwareRendering = drawsWithoutGpu();
         const hourCycle = systemHourCycle();
         const aboveAppsSupport = aboveAppsScreenSupport();
         const { off: telemetryOff, installId: analyticsInstallId } = telemetry.state();
@@ -221,6 +233,29 @@ export function appIpcHandlers({
         };
       }),
       getSetupState: handler(() => runCauseEffect(readSetupState(setupFile))),
+      analyzeSetupHistory: authorizedHandler(
+        (event) => {
+          if (!isMainWindow(event.sender)) throw new Error("Only the main window can request setup suggestions.");
+        },
+        parseSetupHistoryProvider,
+        (_event, provider) => runCauseEffect(analyzeSetupHistory(provider)),
+      ),
+      generateSetupAgents: authorizedHandler(
+        (event) => {
+          if (!isMainWindow(event.sender)) throw new Error("Only the main window can request setup agents.");
+        },
+        parseSetupHistoryProvider,
+        (_event, provider) =>
+          runCauseEffect(
+            setupHistoryPrompts(provider).pipe(
+              Effect.flatMap((prompts) =>
+                prompts?.length
+                  ? service.generateSetupAgents(provider, prompts, appLanguageOption(language.locale).label)
+                  : Effect.succeed(null),
+              ),
+            ),
+          ),
+      ),
       getAnalyticsPreference: handler(() =>
         runCauseEffect(
           readSetupState(setupFile).pipe(Effect.flatMap((setup) => analyticsPreferences.read(setup.completed))),
@@ -293,7 +328,9 @@ export function appIpcHandlers({
         const before = await runCauseEffect(readSetupState(setupFile));
         await runCauseEffect(analyticsPreferences.saveDefault(before.completed));
         const state = await runCauseEffect(writeSetupState(setupFile, input));
-        await runCauseEffect(service.setPreferredProvider(input.preferredProvider, input.preferredModel));
+        await runCauseEffect(
+          service.setPreferredProvider(input.preferredProvider, input.preferredModel, input.preferredReasoningEffort),
+        );
         await initializeAgent();
         return state;
       }),
@@ -303,6 +340,7 @@ export function appIpcHandlers({
         return openLink(typeof target === "string" ? target : target(language.translate));
       }),
       getSentMessageStats: handler(() => service.readSentMessageStats()),
+      fileWindowsWork: handler(fileWindowsWork),
       openUrl: payloadHandler(stringPayload("URL", INPUT_LIMITS.browserUrl), (url) => openHttpLink(url, openLink)),
       getExternalLinkPreference: handler(() => externalLinkPreference.get()),
       setExternalLinkPreference: payloadHandler(parseExternalLinkPreference, (parsed) =>
@@ -321,9 +359,7 @@ export function appIpcHandlers({
               }
             : {}),
         };
-        const result = mainWindow
-          ? await dialog.showOpenDialog(mainWindow, options)
-          : await dialog.showOpenDialog(options);
+        const result = await showOpenDialog(mainWindow, options);
         const path = result.canceled ? undefined : result.filePaths[0];
         return path ? { name: externalLinkAppName(path), path } : null;
       }),

@@ -9,9 +9,13 @@ import type {
 import { sourceText } from "@openbot/i18n/source";
 import { toast } from "@openbot/ui";
 import type { WhatsAppAgentSetupProps } from "@openbot/ui/features/settings/WhatsAppAgentPanel";
-import { WHATSAPP_LINK_IDLE, whatsAppRequestName } from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
+import {
+  WHATSAPP_LINK_IDLE,
+  whatsAppRequestName,
+  whatsappReconnecting,
+} from "@openbot/ui/features/settings/WhatsAppIntegrationPanel";
 import { currentText } from "@openbot/ui/text";
-import { createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import {
   type ConnectorAnalyticsAction,
   type ConnectorController,
@@ -145,6 +149,7 @@ export function createWhatsAppConnector(
   } | null>(null);
   const [link, setLink] = createSignal<WhatsAppLinkState>(WHATSAPP_LINK_IDLE);
   const overview = () => loaded()?.overview ?? null;
+  const keepsOrchestrator = () => overview()?.keepsOrchestrator === true;
   const actions = createConnectorActions("connector.whatsapp.actionFailed", "whatsapp");
   let reads = 0;
   let agentReads = 0;
@@ -236,6 +241,13 @@ export function createWhatsAppConnector(
   };
 
   const connections = () => overview()?.connections ?? [];
+  const [watchers, setWatchers] = createSignal(0);
+  const polling = createMemo(() => watchers() > 0 || whatsappReconnecting(connections()));
+  createEffect(polling, (active) => {
+    if (!active) return;
+    const timer = setInterval(reload, POLL_MS);
+    return () => clearInterval(timer);
+  });
   const withAgentPort = (call: (agents: WhatsAppAgentPort) => Promise<unknown>) => () => {
     const agents = untrack(agentPort);
     return agents ? call(agents) : Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")));
@@ -272,9 +284,9 @@ export function createWhatsAppConnector(
     busy: actions.busy,
     reload,
     watch: () => {
+      setWatchers((count) => count + 1);
       reload();
-      const timer = setInterval(reload, POLL_MS);
-      return () => clearInterval(timer);
+      return () => setWatchers((count) => count - 1);
     },
     detail: {
       id: "whatsapp",
@@ -287,6 +299,9 @@ export function createWhatsAppConnector(
         },
         get connections() {
           return connections();
+        },
+        get keepsOrchestrator() {
+          return keepsOrchestrator();
         },
         get accounts() {
           return overview()?.accounts ?? [];
@@ -316,12 +331,16 @@ export function createWhatsAppConnector(
         get statusServer() {
           return options.serverId?.();
         },
-        onDisconnectNumber: (workspaceId) =>
-          run(() => port().disconnectWhatsAppNumber({ workspaceId }), "disconnected"),
+        onDisconnectNumber: (workspaceId) => {
+          const keepOrchestrator = untrack(keepsOrchestrator);
+          run(() => port().disconnectWhatsAppNumber({ workspaceId, keepOrchestrator }), "disconnected");
+        },
         onDisconnectAll: () => {
+          const keepOrchestrator = untrack(keepsOrchestrator);
           const workspaceIds = untrack(connections).map((connection) => connection.workspaceId);
           run(async () => {
-            for (const workspaceId of workspaceIds) await port().disconnectWhatsAppNumber({ workspaceId });
+            for (const workspaceId of workspaceIds)
+              await port().disconnectWhatsAppNumber({ workspaceId, keepOrchestrator });
           }, "disconnected");
         },
         onReconnect: (workspaceId) => run(() => port().reconnectWhatsAppNumber({ workspaceId }), "connect_started"),
