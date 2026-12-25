@@ -332,14 +332,15 @@ try {
     "a deleted, hidden or external Slack file is left out",
     inboundFiles(["tombstone", "hidden_by_limit", "external"].map((mode) => ({ id: "F0GONE", mode }))).length === 0,
   );
-  const transcribe = await workflowWith(workflows, "Transcribe", {
+  const transcribeGraph: WorkflowGraph = {
     nodes: [
       { ...slackTrigger, fields: { ...slackTrigger.fields, text: "transcribe" } },
       node("transcribe", "agent", { agentId: "agent-e2e", text: "Transcribe the clip." }, 300),
     ],
     edges: [{ id: "to-transcribe", from: "trigger", to: "transcribe", type: "text" }],
     strokes: [],
-  });
+  };
+  const transcribe = await workflowWith(workflows, "Transcribe", transcribeGraph);
   await runCauseEffect(workflows.receiveSlack(mentionOf("transcribe", { files: clip })));
   await until("the handoff with the Slack file", () => handoffs.length === 1);
   check(
@@ -379,6 +380,30 @@ try {
     "Stop during the handoff also stops the agent's new delivery",
     stoppedDeliveries.includes("delivery-3") && stepOf(stoppedRun, "transcribe")?.status === "stopped",
     { stoppedDeliveries, steps: stoppedRun.steps },
+  );
+
+  slackGives = true;
+  const beforeEdit = await runCauseEffect(workflows.get(transcribe));
+  const edited = await runCauseEffect(
+    workflows.saveGraph({
+      workflowId: transcribe,
+      baseRevision: beforeEdit.revision,
+      graph: {
+        ...transcribeGraph,
+        nodes: [...transcribeGraph.nodes, node("summary", "llm", { text: "Shorten the text." }, 600)],
+        edges: [...transcribeGraph.edges, { id: "to-summary", from: "transcribe", to: "summary", type: "text" }],
+      },
+    }),
+  );
+  assert.ok(edited.ok);
+  const failedStep = stepOf(stoppedRun, "transcribe");
+  assert.ok(failedStep);
+  await runCauseEffect(workflows.retryStep({ stepId: failedStep.id, requestId: "retry-e2e" }));
+  await until("the handoff of the retry", () => handoffs.length === 4);
+  check(
+    "a retry after a workflow edit still gets the files of the Slack mention",
+    handoffs[3]?.sourcePaths.length === 1,
+    handoffs[3],
   );
 
   report.passed = true;

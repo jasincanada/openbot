@@ -97,6 +97,7 @@ import type {
   MessagingAnswerFile,
   MessagingDiscordMention,
   MessagingDiscordSend,
+  MessagingFileBudget,
   MessagingMentionResult,
   MessagingPostFailure,
   MessagingSlackMention,
@@ -366,7 +367,7 @@ export interface WorkflowsDependencies {
   slackFiles?: (
     connectionId: string,
     files: readonly MessagingTriggerFile[],
-    reservedBytes: number,
+    reserved: MessagingFileBudget,
   ) => Effect.Effect<MessagingTriggerFiles, never, Scope.Scope>;
   attachmentFile?: (attachmentId: string) => Effect.Effect<MessagingAnswerFile | null, { readonly cause: unknown }>;
   stopDelivery(agentId: string, deliveryId: string): Effect.Effect<void, { readonly cause: unknown }>;
@@ -687,9 +688,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         });
 
         const slackFilesFor = (step: StoredWorkflowStep, run: StoredWorkflowRun | null, graph?: WorkflowGraph) => {
-          if (run?.source !== "slack" || !run.triggerNodeId || !dependencies.slackFiles) return null;
-          const fed = graph?.edges.some((edge) => edge.from === run.triggerNodeId && edge.to === step.nodeId);
-          return fed ? slackTriggerFiles(run.payload) : null;
+          const files = run?.source === "slack" ? slackTriggerFiles(run.payload) : null;
+          const fed = graph?.edges.some((edge) => edge.from === files?.triggerId && edge.to === step.nodeId);
+          return fed ? files : null;
         };
 
         const sendAgentStep = Effect.fn("Workflows.sendAgentStep")(function* (step: StoredWorkflowStep) {
@@ -718,18 +719,15 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           }
           const work = Effect.scoped(
             Effect.gen(function* () {
-              const reserved = yield* Effect.tryPromise(() => Promise.all(sourcePaths.map((path) => stat(path)))).pipe(
+              const bytes = yield* Effect.tryPromise(() => Promise.all(sourcePaths.map((path) => stat(path)))).pipe(
                 Effect.map((stats) => stats.reduce((sum, file) => sum + file.size, 0)),
                 Effect.orElseSucceed(() => 0),
               );
-              const fetched = yield* slackFiles(slack.connectionId, slack.files, reserved);
-              const room = Math.max(0, INPUT_LIMITS.attachments - sourcePaths.length);
-              const paths = [...sourcePaths, ...fetched.paths.slice(0, room)];
-              const over = fetched.paths.length - Math.min(room, fetched.paths.length);
-              const missing = [
-                ...fetched.missing,
-                ...(over ? [`${over} more (more than ${INPUT_LIMITS.attachments} files)`] : []),
-              ];
+              const { paths: slackPaths, missing } = yield* slackFiles(slack.connectionId, slack.files, {
+                files: sourcePaths.length,
+                bytes,
+              });
+              const paths = [...sourcePaths, ...slackPaths];
               const note = missing.length
                 ? "Some files of the Slack message did not arrive. Their names are in the data after the input."
                 : "";
@@ -747,8 +745,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               );
               yield* requestSweep();
             }),
-          ).pipe(Effect.ensuring(Effect.sync(() => working.delete(step.id))));
-          yield* Effect.forkIn(work, scope).pipe(Effect.tap((fiber) => Effect.sync(() => working.set(step.id, fiber))));
+          );
+          yield* forkStep(step, work, sourceText("error.workflow.handoffFailed"));
         });
 
         const askAnswerFix = Effect.fn("Workflows.askAnswerFix")(function* (

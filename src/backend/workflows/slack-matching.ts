@@ -74,7 +74,7 @@ export function workflowSlackPayload(nodeId: string, mention: MessagingSlackMent
   ].join("\n");
 }
 
-function slackEventData(payload: string | null): DynamicRecord | null {
+function slackEvent(payload: string | null): { triggerId: unknown; data: DynamicRecord } | null {
   if (!payload?.startsWith(EXTERNAL_EVENT_START)) return null;
   const [, , json] = payload.split("\n");
   let event: unknown;
@@ -83,11 +83,13 @@ function slackEventData(payload: string | null): DynamicRecord | null {
   } catch {
     return null;
   }
-  return isDynamicRecord(event) && event.type === "slack.mention" && isDynamicRecord(event.data) ? event.data : null;
+  return isDynamicRecord(event) && event.type === "slack.mention" && isDynamicRecord(event.data)
+    ? { triggerId: event.triggerId, data: event.data }
+    : null;
 }
 
 export function slackTriggerMessage(payload: string | null): SlackTriggerMessage | null {
-  const data = slackEventData(payload);
+  const data = slackEvent(payload)?.data;
   if (!data) return null;
   const { connectionId, channelId, messageId, threadId } = data;
   return isString(connectionId) && isString(channelId) && isString(messageId) && isString(threadId)
@@ -97,13 +99,15 @@ export function slackTriggerMessage(payload: string | null): SlackTriggerMessage
 
 export function slackTriggerFiles(
   payload: string | null,
-): { connectionId: string; files: MessagingTriggerFile[] } | null {
-  const data = slackEventData(payload);
-  if (!data || !isString(data.connectionId) || !Array.isArray(data.attachments)) return null;
+): { triggerId: string; connectionId: string; files: MessagingTriggerFile[] } | null {
+  const event = slackEvent(payload);
+  if (!event || !isString(event.triggerId)) return null;
+  const { triggerId, data } = event;
+  if (!isString(data.connectionId) || !Array.isArray(data.attachments)) return null;
   const files = data.attachments
     .filter(isDynamicRecord)
     .flatMap((file) => (isString(file.id) && isString(file.name) ? [{ id: file.id, name: file.name }] : []));
-  return files.length ? { connectionId: data.connectionId, files } : null;
+  return files.length ? { triggerId, connectionId: data.connectionId, files } : null;
 }
 
 export type SlackOutputPlan = { connectionId: string; send: MessagingSlackSend } | { error: string };

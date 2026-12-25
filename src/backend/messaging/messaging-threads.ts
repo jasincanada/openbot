@@ -200,8 +200,8 @@ export interface MessagingOutbound {
   slackFiles(
     connectionId: string,
     files: readonly MessagingTriggerFile[],
-    reservedBytes: number,
-  ): Effect.Effect<MessagingTriggerFiles, never, Scope.Scope>;
+    reserved: MessagingFileBudget,
+  ): Effect.Effect<MessagingTriggerFiles | "stopped", never, Scope.Scope>;
   changePost(
     connectionId: string,
     placeId: string,
@@ -236,6 +236,11 @@ export type MessagingSlackSend =
 export interface MessagingTriggerFile {
   id: string;
   name: string;
+}
+
+export interface MessagingFileBudget {
+  files: number;
+  bytes: number;
 }
 
 export interface MessagingTriggerFiles {
@@ -303,6 +308,7 @@ const AUTHOR_QUEUE_LIMIT = 2;
 const EMPTY_MESSAGE_TEXT = "(The message has no text.)";
 const CONTEXT_TIMEOUT_MS = 5_000;
 const HISTORY_TIMEOUT_MS = 15_000;
+const OUTBOUND_START_WAIT_MS = 60_000;
 const FILES_TIMEOUT_MS = 120_000;
 const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few minutes.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
@@ -391,6 +397,7 @@ export class MessagingThreads {
       ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
     | null = null;
   #outbound: MessagingOutbound | null = null;
+  readonly #outboundWaiters: ((outbound: MessagingOutbound) => void)[] = [];
   #mentionHandler: ((mention: MessagingDiscordMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #telegramMentionHandler: ((mention: MessagingTelegramMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #slackMentionHandler: ((mention: MessagingSlackMention) => Effect.Effect<MessagingMentionResult>) | null = null;
@@ -443,6 +450,18 @@ export class MessagingThreads {
 
   setOutbound(outbound: MessagingOutbound | null): void {
     this.#outbound = outbound;
+    if (outbound) for (const started of this.#outboundWaiters.splice(0)) started(outbound);
+  }
+
+  #nextOutbound(): Effect.Effect<MessagingOutbound | null> {
+    return Effect.callback<MessagingOutbound>((resume) => {
+      const started = (outbound: MessagingOutbound) => resume(Effect.succeed(outbound));
+      this.#outboundWaiters.push(started);
+      return Effect.sync(() => {
+        const index = this.#outboundWaiters.indexOf(started);
+        if (index >= 0) this.#outboundWaiters.splice(index, 1);
+      });
+    }).pipe(Effect.timeoutOrElse({ duration: OUTBOUND_START_WAIT_MS, orElse: () => Effect.succeed(null) }));
   }
 
   keysUnreadable(connectionId: string): boolean {
@@ -519,17 +538,22 @@ export class MessagingThreads {
     return yield* outbound.slack(connectionId, send);
   });
 
-  slackFiles(
+  readonly slackFiles = Effect.fn("MessagingThreads.slackFiles")(function* (
+    this: MessagingThreads,
     connectionId: string,
     files: readonly MessagingTriggerFile[],
-    reservedBytes: number,
-  ): Effect.Effect<MessagingTriggerFiles, never, Scope.Scope> {
+    reserved: MessagingFileBudget,
+  ): Effect.fn.Return<MessagingTriggerFiles, never, Scope.Scope> {
     const record = this.store.connection(connectionId);
-    const outbound = this.#outbound;
-    if (record?.enabled && record.platform === "slack" && outbound)
-      return outbound.slackFiles(connectionId, files, reservedBytes);
-    return Effect.succeed({ paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) });
-  }
+    let outbound =
+      record?.enabled && record.platform === "slack" ? (this.#outbound ?? (yield* this.#nextOutbound())) : null;
+    while (outbound) {
+      const fetched = yield* outbound.slackFiles(connectionId, files, reserved);
+      if (fetched !== "stopped") return fetched;
+      outbound = yield* this.#nextOutbound();
+    }
+    return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
+  });
 
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (
     this: MessagingThreads,

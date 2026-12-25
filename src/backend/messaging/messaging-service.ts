@@ -69,6 +69,7 @@ import {
   type MessagingActivity,
   type MessagingAnswerFile,
   type MessagingDiscordSend,
+  type MessagingFileBudget,
   type MessagingHistory,
   type MessagingHistoryScope,
   type MessagingSlackSend,
@@ -360,7 +361,7 @@ export class MessagingService {
       discord: (connectionId, send) => this.#outboundDiscord(connectionId, send),
       telegram: (connectionId, send) => this.#outboundTelegram(connectionId, send),
       slack: (connectionId, send) => this.#outboundSlack(connectionId, send),
-      slackFiles: (connectionId, files, reservedBytes) => this.#slackTriggerFiles(connectionId, files, reservedBytes),
+      slackFiles: (connectionId, files, reserved) => this.#slackTriggerFiles(connectionId, files, reserved),
       changePost: (connectionId, placeId, change, askerIds) =>
         this.#outboundChangePost(connectionId, placeId, change, askerIds),
     });
@@ -1916,10 +1917,11 @@ export class MessagingService {
     this: MessagingService,
     connectionId: string,
     files: readonly MessagingTriggerFile[],
-    reservedBytes: number,
+    reserved: MessagingFileBudget,
   ) {
     const record = this.#threads.store.connection(connectionId);
     if (record) yield* this.#transportFor(record, true);
+    if (!this.#started) return "stopped" as const;
     const live = this.#live.get(connectionId);
     if (!live?.identity || live.record.platform !== "slack" || !live.adapter.completeFiles)
       return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
@@ -1936,7 +1938,7 @@ export class MessagingService {
     const complete = yield* live.adapter
       .completeFiles(known)
       .pipe(Effect.timeoutOrElse({ duration: FILE_LINKS_DEADLINE_MS, orElse: () => Effect.succeed(known) }));
-    const { paths, skipped } = yield* this.#download(live.adapter, complete, staging, reservedBytes);
+    const { paths, skipped } = yield* this.#download(live.adapter, complete, staging, reserved);
     return { paths, missing: [...skipped].map(([file, reason]) => `${file.name} (${reason})`) };
   });
 
@@ -2008,14 +2010,14 @@ export class MessagingService {
     adapter: MessagingAdapter,
     files: readonly InboundFile[],
     staging: string,
-    reservedBytes = 0,
+    reserved: MessagingFileBudget = { files: 0, bytes: 0 },
   ) {
     const paths: string[] = [];
     const skipped = new Map<InboundFile, string>();
     const deadline = Date.now() + DOWNLOAD_DEADLINE_MS;
-    let total = reservedBytes;
+    let total = reserved.bytes;
     for (const [index, file] of files.entries()) {
-      if (paths.length >= INPUT_LIMITS.attachments) {
+      if (reserved.files + paths.length >= INPUT_LIMITS.attachments) {
         skipped.set(file, `more than ${INPUT_LIMITS.attachments} files`);
         continue;
       }

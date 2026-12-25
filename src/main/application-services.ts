@@ -3628,8 +3628,7 @@ export async function createApplicationServices({
       discordSend: (connectionId, send) => service.messaging.discordSend(connectionId, send),
       telegramSend: (connectionId, send) => service.messaging.telegramSend(connectionId, send),
       slackSend: (connectionId, send) => service.messaging.slackSend(connectionId, send),
-      slackFiles: (connectionId, files, reservedBytes) =>
-        service.messaging.slackFiles(connectionId, files, reservedBytes),
+      slackFiles: (connectionId, files, reserved) => service.messaging.slackFiles(connectionId, files, reserved),
       emailSend: (accountId, send) =>
         email.settings().pipe(
           Effect.flatMap(
