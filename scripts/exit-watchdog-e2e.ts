@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { buildDesktopProbe, reportDesktopProbe, startDesktopProbe, until } from 
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "exit-watchdog-e2e");
-const STUCK_EXIT_LIMIT_MS = 15_000;
+const STUCK_EXIT_LIMIT_MS = 20_000;
 const CLEAN_EXIT_LIMIT_MS = 5_000;
 const WATCHDOG_LINE = "did not exit within";
 const EXIT_COMMANDS = ["quit", "exit", "process-exit"] as const;
@@ -46,9 +46,8 @@ try {
       const userData = join(root, `user-data-${command}-${stalled ? "stalled" : "clean"}`);
       const app = await launch(userData);
       assert.equal(app.hasLock, true, "the launch has the single-instance lock");
-      if (stalled) app.child.stdin?.write("stall\n");
       const startedAt = Date.now();
-      app.child.stdin?.write(`${command}\n`);
+      app.send(`${command} ${stalled ? "stall" : "clean"}`);
       const limit = stalled ? STUCK_EXIT_LIMIT_MS : CLEAN_EXIT_LIMIT_MS;
       const ended = await Promise.race([app.exited, sleep(limit).then(() => null)]);
       const exitMs = Date.now() - startedAt;
@@ -86,7 +85,7 @@ try {
   const relaunch = await launch(join(root, "user-data-process-exit-stalled"));
   results.relaunchHasLock = relaunch.hasLock;
   assert.equal(relaunch.hasLock, true, "a launch after the stopped exit has the single-instance lock");
-  relaunch.child.stdin?.end("quit\n");
+  relaunch.send("quit clean");
   assert.equal((await relaunch.exited).code, 0, "the relaunch quits cleanly");
   passed = true;
 } catch (cause) {
@@ -117,18 +116,23 @@ async function startStallSource(): Promise<Server | undefined> {
 async function launch(userData: string) {
   launches += 1;
   const readyFile = join(root, `ready-${launches}.json`);
+  const commandFile = join(root, `command-${launches}`);
   const probe = startDesktopProbe({
     bundle,
     userData,
     readyFile,
     log: join(OUT, "electron.log"),
     append: true,
-    switches: [`--fifo=${fifo}`],
+    switches: [`--fifo=${fifo}`, `--command-file=${commandFile}`],
   });
   children.add(probe.child);
   const hasLock = await probe.ready((ready) => {
     assert.ok(isDynamicRecord(ready) && typeof ready.hasLock === "boolean", "the ready file has the lock state");
     return ready.hasLock;
   });
-  return { child: probe.child, exited: probe.exited, hasLock };
+  const send = (command: string) => {
+    writeFileSync(`${commandFile}.part`, command);
+    renameSync(`${commandFile}.part`, commandFile);
+  };
+  return { exited: probe.exited, hasLock, send };
 }

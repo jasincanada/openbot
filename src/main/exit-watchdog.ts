@@ -27,12 +27,10 @@ const WINDOWS_WATCHDOG_SCRIPT = [
   `if ($process.StartTime.ToUniversalTime() -gt (Get-Date $env:${WINDOWS_WATCHDOG_ENV.exitedAt}).ToUniversalTime()) { exit 0 }`,
   `Wait-Process -InputObject $process -Timeout $env:${WINDOWS_WATCHDOG_ENV.limit} -ErrorAction SilentlyContinue`,
   "if ($process.HasExited) { exit 0 }",
-  "try { Stop-Process -InputObject $process -Force } catch { exit 0 }",
-  "Wait-Process -InputObject $process -Timeout 5 -ErrorAction SilentlyContinue",
   `$log = $env:${WINDOWS_WATCHDOG_ENV.log}`,
-  "$null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $log)",
   `$line = '{0}Z WARN [main] OpenBot did not exit within {1} s with {2} open file requests and was stopped.' -f (Get-Date).ToUniversalTime().ToString('s'), $env:${WINDOWS_WATCHDOG_ENV.limit}, $env:${WINDOWS_WATCHDOG_ENV.fileRequests}`,
-  "Add-Content -LiteralPath $log -Value $line",
+  "try { $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $log); Add-Content -LiteralPath $log -Value $line } catch {}",
+  "Stop-Process -InputObject $process -Force",
 ].join("\n");
 
 export function stopStuckExitAfterLimit(logsDirectory: string): void {
@@ -55,7 +53,6 @@ function startWindowsWatchdog(mainLog: string, fileRequests: number): void {
   const powershell = windowsPowerShellPath();
   if (!powershell) return;
   spawn(powershell, ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_WATCHDOG_SCRIPT], {
-    detached: true,
     stdio: "ignore",
     windowsHide: true,
     env: {

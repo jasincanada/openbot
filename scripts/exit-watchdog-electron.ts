@@ -1,6 +1,5 @@
-import { open, openSync, read, writeFileSync } from "node:fs";
+import { existsSync, open, openSync, read, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { app } from "electron";
 import { stopStuckExitAfterLimit } from "../src/main/exit-watchdog";
 import { startMainLog } from "../src/main/provider-log";
@@ -22,12 +21,16 @@ void app.whenReady().then(() => {
     app.quit();
     return;
   }
-  createInterface({ input: process.stdin }).on("line", (line) => {
-    if (line === "stall") stallFileRequests(argument("fifo"));
-    if (line === "quit") app.quit();
-    if (line === "exit") app.exit(0);
-    if (line === "process-exit") process.exit(0);
-  });
+  const commandFile = argument("command-file");
+  const timer = setInterval(() => {
+    if (!existsSync(commandFile)) return;
+    clearInterval(timer);
+    const [command, stall] = readFileSync(commandFile, "utf8").split(" ");
+    if (stall === "stall") stallFileRequests(argument("fifo"));
+    if (command === "quit") app.quit();
+    if (command === "exit") app.exit(0);
+    if (command === "process-exit") process.exit(0);
+  }, 50);
 });
 
 function stallFileRequests(path: string): void {
