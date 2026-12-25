@@ -12,6 +12,7 @@ import {
   type AgentProviderStatus,
   agentProviderName,
   type ClaudeCompactWindowSetting,
+  CUSTOM_PROVIDER_LIMITS,
   type CustomProviderSummary,
   claudeCompactWindowSizes,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
@@ -31,6 +32,7 @@ import {
   type ProviderUsageResetOutcome,
   type ProviderUsageResets,
   providerEnvironmentProblem,
+  type UnreadableCustomProvider,
 } from "@openbot/contracts/ipc";
 import type { AppFormat, AppMessages, AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
@@ -117,6 +119,7 @@ import type {
   AccountUsageWindowRow,
 } from "../account/account-usage-view";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
+import { type DefaultModelControl, DefaultModelRow, resolveDefaultModel } from "./DefaultModelRow";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
 import { type KeyDialogText, OpenCodeKeyDialog, type ProviderKeyApi } from "./OpenCodeKeyDialog";
 
@@ -184,6 +187,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
         onChange: (choice: ProviderDefaultChoice) => void;
       }
     | undefined;
+  defaultModel?: DefaultModelControl | undefined;
   disabled?: boolean | undefined;
   onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
@@ -194,6 +198,8 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   usagePace?: AccountUsagePaceChoice | undefined;
   menuMount?: HTMLElement | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
+  unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
+  onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
   onAddCustomProvider?: (() => void) | undefined;
   onEditCustomProvider?: ((provider: CustomProviderSummary) => void) | undefined;
   customProviderHarnesses?: boolean | undefined;
@@ -327,14 +333,24 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
       ),
     ),
   );
+  const defaultModel = () => {
+    const control = props.defaultModel;
+    return control && resolveDefaultModel(control) ? control : undefined;
+  };
   const connectedRows = () => shown().filter(isConnected);
   const otherRows = () => shown().filter((option) => !isConnected(option));
   const endpoints = () => props.customProviders ?? [];
+  const unreadable = () => props.unreadableCustomProviders ?? [];
   const endpointsShown = () =>
     Boolean(props.onAddCustomProvider) &&
-    matches(t("provider.custom.name"), ...endpoints().map((endpoint) => endpoint.name));
-  const endpointsConnected = () => endpointsShown() && endpoints().length > 0;
-  const endpointsOther = () => endpointsShown() && endpoints().length === 0;
+    matches(
+      t("provider.custom.name"),
+      ...endpoints().map((endpoint) => endpoint.name),
+      ...unreadable().map((endpoint) => endpoint.name),
+    );
+  const endpointsSaved = () => endpoints().length > 0 || unreadable().length > 0;
+  const endpointsConnected = () => endpointsShown() && endpointsSaved();
+  const endpointsOther = () => endpointsShown() && !endpointsSaved();
   const emptyText = () => {
     if (needle() === "") return t("provider.settings.noneConnected");
     return otherRows().length === 0 && !endpointsOther()
@@ -345,7 +361,11 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
     <>
       <Show when={props.defaultProvider}>
         <ItemGroup class="settings-modal-card">
-          <DefaultProviderRow {...props} />
+          <Show when={defaultModel()} fallback={<DefaultProviderRow {...props} />}>
+            {(control) => (
+              <DefaultModelRow control={control()} customProviders={props.customProviders} disabled={props.disabled} />
+            )}
+          </Show>
         </ItemGroup>
       </Show>
       <SettingsSection
@@ -445,11 +465,23 @@ function ProviderNavRow(props: { option: ProviderPickerOption; summary: string; 
 function EndpointsNavRow(props: ProviderSettingsPageProps & { onOpen: () => void }) {
   const { t, format } = useText();
   const names = () => (props.customProviders ?? []).map((endpoint) => endpoint.name);
+  const unreadable = () =>
+    (props.unreadableCustomProviders ?? []).map((endpoint) => endpoint.name ?? t("customProvider.unreadable.unnamed"));
+  const listUnreadable = () => (props.unreadableCustomProviders ?? []).some((endpoint) => endpoint.wholeList);
+  const summary = () =>
+    [
+      ...(names().length > 0 ? [format.list(names())] : []),
+      ...(unreadable().length > 0
+        ? [t("customProvider.unreadable.summary", { names: format.list(unreadable()) })]
+        : []),
+    ].join(" · ");
   return (
     <NavRow
       logo={<SlidersHorizontal class="provider-picker-custom-mark" aria-hidden="true" />}
       name={t("provider.custom.name")}
-      summary={names().length > 0 ? format.list(names()) : t("provider.custom.description")}
+      summary={
+        listUnreadable() ? t("customProvider.unreadableList.title") : summary() || t("provider.custom.description")
+      }
       onOpen={props.onOpen}
     />
   );
@@ -678,9 +710,7 @@ function ProviderPage(props: PageProps) {
           )}
         </Show>
       </Show>
-      <Show when={!runtimeMissing()}>
-        <UseSection {...props} row={row} />
-      </Show>
+      <UseSection {...props} row={row} />
       <DeleteSection {...props} row={row} />
     </>
   );
@@ -819,7 +849,9 @@ function AccountsSection(props: SectionProps) {
         ? API_KEY_ACCOUNT_TEXT[props.option.id]
         : undefined;
   const keyOffered = () => Boolean(hasKeyAccounts(props.option.id) && keyText() && props.accountActions?.connectKey);
-  const addMenuOffered = () => !keyOffered() && (props.row.accountCodeOffered() || apiKeyAccountOffered());
+  const addMenuOffered = () => !keyOffered() && props.row.accountCodeOffered();
+  const addKeyButtonOffered = () => !keyOffered() && apiKeyAccountOffered();
+  const addOtherWayDisabled = () => props.disabled || accounts().length >= maxAccounts() || adding();
   const [keyTarget, setKeyTarget] = createSignal<string | null | undefined>(undefined);
   const keyApi = (accountId: string | null): ProviderKeyApi => ({
     onHost: !props.accountActions?.local,
@@ -905,9 +937,10 @@ function AccountsSection(props: SectionProps) {
   const poolDescription = (): AppTextKey =>
     poolStrategy() === "spread" ? "provider.account.poolSpreadDescription" : "provider.account.poolDescription";
   const disconnectTarget = () => {
-    const target = accounts().find(
+    const ready = accounts().filter(
       (account) => account.id !== DEFAULT_PROVIDER_ACCOUNT_ID && account.state === "connected",
     );
+    const target = ready.find((account) => isApiKeyAccount(account.id)) ?? ready[0];
     return target ? providerAccountName(t, accounts(), target.id) : null;
   };
   const removeDescription = (account: ProviderPickerAccount | null) => {
@@ -941,26 +974,30 @@ function AccountsSection(props: SectionProps) {
             <UserRoundPlus aria-hidden="true" />
             {t("provider.account.add")}
           </Button>
+          <Show when={addKeyButtonOffered()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={addOtherWayDisabled()}
+              onClick={() => setKeyTarget(null)}
+            >
+              <KeyRound aria-hidden="true" />
+              {t("provider.account.addWithKey")}
+            </Button>
+          </Show>
           <Show when={addMenuOffered()}>
             <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
               <MenuTrigger
                 label={t("provider.account.moreActions", { name: t("provider.account.add") })}
-                disabled={props.disabled || accounts().length >= maxAccounts() || adding()}
+                disabled={addOtherWayDisabled()}
               />
               <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
                 <DropdownMenu.Content>
-                  <Show when={props.row.accountCodeOffered()}>
-                    <DropdownMenu.Item onSelect={props.row.addAccountWithCode}>
-                      <Smartphone aria-hidden="true" />
-                      {t("provider.account.addWithCode")}
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show when={apiKeyAccountOffered()}>
-                    <DropdownMenu.Item onSelect={() => setKeyTarget(null)}>
-                      <KeyRound aria-hidden="true" />
-                      {t("provider.account.addWithKey")}
-                    </DropdownMenu.Item>
-                  </Show>
+                  <DropdownMenu.Item onSelect={props.row.addAccountWithCode}>
+                    <Smartphone aria-hidden="true" />
+                    {t("provider.account.addWithCode")}
+                  </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
@@ -1220,8 +1257,14 @@ function AccountRow(
   const state = (): ProviderAccountState =>
     Object.hasOwn(ACCOUNT_STATE_TEXT, props.account.state) ? props.account.state : "error";
   const needsSignIn = () => state() === "signed-out" || state() === "error";
+  const credentialRefused = () => own() && state() === "error";
   const signInAgain = () => !own() && !apiKey() && !keyAccount() && needsSignIn();
   const ownSignIn = () => own() && !keyReplacesOwn() && needsSignIn() && !props.row.signingIn();
+  const savedKeyWaits = () => state() === "signed-out" && props.accounts.some((account) => isApiKeyAccount(account.id));
+  const disconnect = () =>
+    own() && !keyReplacesOwn() && (state() === "connected" || credentialRefused() || savedKeyWaits())
+      ? props.onDisconnect
+      : undefined;
   const changeKey = () => (keyAccount() ? props.onChangeKey : undefined);
   const connecting = () => !own() && !apiKey() && !keyAccount() && state() === "connecting";
   const ownSigningIn = () => own() && props.row.signingIn();
@@ -1278,7 +1321,7 @@ function AccountRow(
         <Show when={state() !== "connected"}>
           <ItemDescription class={{ "provider-settings-warning": needsSignIn() }}>
             {props.account.message ? sourceText(props.account.message) : t(ACCOUNT_STATE_TEXT[state()])}
-            <Show when={needsSignIn() && agents().length > 0}>
+            <Show when={needsSignIn() && !credentialRefused() && agents().length > 0}>
               {` ${t("provider.settings.accountBlocked", { agents: format.list(agents()) })}`}
             </Show>
           </ItemDescription>
@@ -1414,11 +1457,11 @@ function AccountRow(
                   {t("provider.account.remove")}
                 </DropdownMenu.Item>
               </Show>
-              <Show when={own() && !keyReplacesOwn() && state() === "connected" && props.onDisconnect}>
-                {(disconnect) => (
+              <Show when={disconnect()}>
+                {(open) => (
                   <>
                     <DropdownMenu.Separator />
-                    <DropdownMenu.Item onSelect={() => disconnect()()}>
+                    <DropdownMenu.Item onSelect={() => open()()}>
                       <LogOut aria-hidden="true" />
                       {t("provider.account.disconnect")}
                     </DropdownMenu.Item>
@@ -1550,6 +1593,9 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
       props.option.checkError ? sourceText(props.option.checkError) : null,
       row().hostSignInHint() ? t("provider.gemini.hostSignIn") : null,
       row().signingIn() ? t("provider.connecting.browserHint") : null,
+      props.option.id === "claude" && row().state() === "sign-in-required" && props.option.keyStatus !== "saved"
+        ? t("provider.settings.claudePlanHint")
+        : null,
     ].filter((text): text is string => Boolean(text));
   const error = () =>
     row().connectError() ??
@@ -1745,8 +1791,10 @@ function ApiKeySection(props: SectionProps) {
                 ? t("provider.settings.keyOptional")
                 : props.option.id === "antigravity" && saved()
                   ? t("provider.settings.geminiKeyInUse")
-                  : props.option.id === "claude" && saved()
-                    ? t("provider.settings.claudeKeyInUse")
+                  : props.option.id === "claude"
+                    ? saved()
+                      ? t("provider.settings.claudeKeyInUse")
+                      : t("provider.settings.claudeKeyAlternative")
                     : props.option.id === "codex"
                       ? saved()
                         ? t("provider.settings.codexKeyInUse")
@@ -2618,6 +2666,14 @@ function UseSection(props: SectionProps) {
     const name = defaultName();
     return name ? t("provider.settings.startsWith", { name }) : null;
   };
+  const firstDownloadRuns = () => {
+    const runtime = props.option.runtimeStatus;
+    return (
+      !props.row.off() &&
+      runtime?.version === null &&
+      (runtime.phase === "downloading" || runtime.phase === "finishing")
+    );
+  };
   async function setOn(on: boolean) {
     if (!on && usedBy().length > 0) {
       showProviderInUse(t, usedBy(), props.option.name);
@@ -2682,7 +2738,7 @@ function UseSection(props: SectionProps) {
               <ItemActions>
                 <Switch
                   checked={!props.row.off()}
-                  disabled={Boolean(props.disabled || change.pending)}
+                  disabled={Boolean(props.disabled || change.pending || firstDownloadRuns())}
                   aria-busy={change.pending ? "true" : "false"}
                   aria-label={t("provider.aria.use", { name: props.option.name })}
                   onChange={(on: boolean) => void setOn(on)}
@@ -2734,7 +2790,7 @@ function DeleteSection(props: SectionProps) {
   );
   const description = () =>
     props.row.off() && state.bytes > 0
-      ? t("provider.settings.deleteOff", { name: props.option.name, size: format.fileSize(state.bytes) })
+      ? t("provider.settings.deleteOff", { size: format.fileSize(state.bytes) })
       : t("provider.settings.deleteOn", { name: props.option.name });
   async function remove() {
     const provider = props.option.id;
@@ -2812,6 +2868,30 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
       name: agentProviderName(endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS),
     });
   const [confirming, setConfirming] = createSignal<CustomProviderSummary | null>(null);
+  const unreadable = () => props.unreadableCustomProviders ?? [];
+  const unreadableName = (endpoint: UnreadableCustomProvider) =>
+    endpoint.wholeList
+      ? t("customProvider.unreadableList.title")
+      : (endpoint.name ?? t("customProvider.unreadable.unnamed"));
+  const [confirmingUnreadable, setConfirmingUnreadable] = createSignal<UnreadableCustomProvider | null>(null);
+  const [removingUnreadable, setRemovingUnreadable] = createSignal<string | null>(null);
+  async function removeUnreadable(endpoint: UnreadableCustomProvider) {
+    setRemovingUnreadable(endpoint.key);
+    try {
+      await props.onRemoveUnreadableCustomProvider?.(endpoint.key);
+    } catch (error) {
+      toast.error(
+        errorMessage(
+          error,
+          endpoint.wholeList
+            ? t("customProvider.unreadableList.failed")
+            : t("customProvider.removeFailed", { name: unreadableName(endpoint) }),
+        ),
+      );
+    } finally {
+      setRemovingUnreadable(null);
+    }
+  }
   return (
     <>
       <DetailHeader
@@ -2887,7 +2967,7 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
       >
         <ItemGroup class="settings-modal-card" aria-label={t("customProvider.list.label")}>
           <Show
-            when={endpoints().length > 0}
+            when={endpoints().length > 0 || unreadable().length > 0}
             fallback={
               <Item class="server-settings-empty-row">
                 <ItemContent>
@@ -2909,6 +2989,11 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                       {endpoint().hasApiKey ? ` · ${t("customProvider.list.apiKeySaved")}` : ""}
                       {props.customProviderHarnesses ? ` · ${runsOn(endpoint())}` : ""}
                     </ItemDescription>
+                    <Show when={endpoint().models.length > CUSTOM_PROVIDER_LIMITS.models}>
+                      <ItemDescription>
+                        {t("customProvider.list.tooManyModels", { max: CUSTOM_PROVIDER_LIMITS.models })}
+                      </ItemDescription>
+                    </Show>
                   </ItemContent>
                   <Show when={props.onEditCustomProvider || props.onRemoveCustomProvider}>
                     <ItemActions>
@@ -2946,9 +3031,78 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                 </Item>
               )}
             </For>
+            <For each={unreadable()} keyed={(endpoint) => endpoint.key}>
+              {(endpoint) => (
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemTitle>{unreadableName(endpoint())}</ItemTitle>
+                    <ItemDescription>
+                      {endpoint().wholeList
+                        ? t("customProvider.unreadableList.description")
+                        : t("customProvider.unreadable.description")}
+                    </ItemDescription>
+                  </ItemContent>
+                  <Show when={props.onRemoveUnreadableCustomProvider}>
+                    <ItemActions>
+                      <Show
+                        when={endpoint().wholeList}
+                        fallback={
+                          <Button
+                            type="button"
+                            variant="destructive-ghost"
+                            size="sm"
+                            aria-label={t("customProvider.list.deleteLabel", { name: unreadableName(endpoint()) })}
+                            loading={removingUnreadable() === endpoint().key}
+                            disabled={props.disabled || removingUnreadable() !== null}
+                            onClick={() => setConfirmingUnreadable(endpoint())}
+                          >
+                            <Trash2 aria-hidden="true" />
+                            {t("common.remove")}
+                          </Button>
+                        }
+                      >
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          loading={removingUnreadable() === endpoint().key}
+                          disabled={props.disabled || removingUnreadable() !== null}
+                          onClick={() => setConfirmingUnreadable(endpoint())}
+                        >
+                          {t("customProvider.unreadableList.start")}
+                        </Button>
+                      </Show>
+                    </ItemActions>
+                  </Show>
+                </Item>
+              )}
+            </For>
           </Show>
         </ItemGroup>
       </SettingsSection>
+      <ConfirmDialog
+        open={confirmingUnreadable() !== null}
+        tone={confirmingUnreadable()?.wholeList ? "default" : "destructive"}
+        title={
+          confirmingUnreadable()?.wholeList
+            ? t("customProvider.unreadableList.confirmTitle")
+            : t("customProvider.list.confirmTitle", {
+                name: confirmingUnreadable()?.name ?? t("customProvider.unreadable.unnamed"),
+              })
+        }
+        description={
+          confirmingUnreadable()?.wholeList
+            ? t("customProvider.unreadableList.confirmDescription")
+            : t("customProvider.unreadable.confirmDescription")
+        }
+        confirmLabel={confirmingUnreadable()?.wholeList ? t("customProvider.unreadableList.start") : t("common.remove")}
+        onCancel={() => setConfirmingUnreadable(null)}
+        onConfirm={() => {
+          const target = confirmingUnreadable();
+          setConfirmingUnreadable(null);
+          if (target) void removeUnreadable(target);
+        }}
+      />
       <ConfirmDialog
         open={confirming() !== null}
         tone="destructive"

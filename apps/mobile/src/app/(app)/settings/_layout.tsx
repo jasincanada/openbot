@@ -15,7 +15,8 @@ export default function SettingsLayout() {
     <Stack screenListeners={sheetBackHaptics} screenOptions={sheetStackOptions(background)}>
       <Stack.Screen name="index" options={{ title: t("mobile.app.route.settings") }} />
       <Stack.Screen name="proactivity" options={{ title: t("followUps.title") }} />
-      <Stack.Screen name="proactivity-options" options={{ title: t("followUps.data") }} />
+      <Stack.Screen name="proactivity-list" options={{ title: t("followUps.list") }} />
+      <Stack.Screen name="proactivity-servers" options={{ title: t("mobile.server.drawer.title") }} />
       <Stack.Screen name="proactivity-primary" options={{ title: t("followUps.primary") }} />
       <Stack.Screen name="proactivity-sources" options={{ title: t("followUps.sources") }} />
       <Stack.Screen name="proactivity-edit" options={{ title: t("common.edit") }} />
@@ -23,6 +24,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="appearance" options={{ title: t("mobile.settings.appearance.title") }} />
       <Stack.Screen name="app-icon" options={{ title: t("mobile.settings.appearance.appIcon") }} />
       <Stack.Screen name="animations" options={{ title: t("mobile.settings.animations.title") }} />
+      <Stack.Screen name="low-power" options={{ title: t("mobile.settings.lowPower.title") }} />
       <Stack.Screen name="gestures" options={{ title: t("mobile.settings.gestures.title") }} />
       <Stack.Screen name="language" options={{ title: t("mobile.settings.language.title") }} />
       <Stack.Screen name="voice" options={{ title: t("mobile.settings.voice.title") }} />

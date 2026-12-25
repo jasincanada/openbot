@@ -19,7 +19,12 @@ import { useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { haptics } from "@/shared/lib/haptics";
 import { phoneLanguages } from "@/shared/lib/phone-languages";
 import { isIOS } from "@/shared/lib/platform";
-import { recognitionLocales, type SupportedLocales, speechRecognition } from "@/shared/lib/speech-recognition";
+import {
+  recognitionLocales,
+  requestRecognitionAccess,
+  type SupportedLocales,
+  speechRecognition,
+} from "@/shared/lib/speech-recognition";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import {
   applyDictationResult,
@@ -262,7 +267,7 @@ function useSystemDictation({
           current.fallback === "none" &&
           !current.heard &&
           phaseRef.current !== "stopping" &&
-          retriesWithSystemService(event.error)
+          retriesWithSystemService(event)
         ) {
           current.fallback = "pending";
           return;
@@ -332,7 +337,7 @@ function useSystemDictation({
       const stillCurrent = () => owner === id && session.current === current && phaseRef.current === "starting";
       void (async () => {
         try {
-          const permission = await module.requestPermissionsAsync();
+          const permission = await requestRecognitionAccess(module);
           if (!stillCurrent()) return;
           if (!permission.granted) {
             current.ending = "permission_denied";
@@ -465,11 +470,13 @@ export function useVoiceDictation({
   onDraft,
   endsOnPause = false,
   background = false,
+  readRetryDraft,
 }: {
   enabled: boolean;
   onDraft: (text: string) => void;
   endsOnPause?: boolean;
   background?: boolean;
+  readRetryDraft?: () => string;
 }): VoiceDictation {
   const active = useActiveRecognition();
   const engine = active === "system" && background && isIOS && speechCaptureAvailable() ? "speech" : active;
@@ -481,6 +488,7 @@ export function useVoiceDictation({
     endsOnPause,
     background,
     speechLocale: speechCaptureLocale,
+    readRetryDraft,
   });
   return engine === "system" ? system : model;
 }

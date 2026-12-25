@@ -1,5 +1,4 @@
 import { X_AGENT_LISTING_ID, X_EXTENSION_URL } from "@openbot/contracts/browser-extension-x";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AddedAgent,
   ClientAgentSummary,
@@ -82,9 +81,9 @@ import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { writeClipboardText } from "../../clipboard";
-import type { AgentSkillCalls } from "../../skills-port";
+import { type AgentSkillCalls, readSkillLimit } from "../../skills-port";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
-import type { McpServerSignIn, McpServerTools } from "../servers/mcp-server-tools";
+import { createMcpSignInChecks, type McpServerSignIn, type McpServerTools } from "../servers/mcp-server-tools";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { desktopMarketplaceCalls, type MarketplaceCalls, type MarketplaceSignInRelay } from "./marketplace-calls";
 import { createPluginAppConfig } from "./marketplace-plugin-catalog";
@@ -136,6 +135,7 @@ export interface MarketplaceControllerProps {
   xApp?: boolean | undefined;
   githubSkills?: boolean | undefined;
   skillLibrary?: boolean | undefined;
+  newAgentSkills?: boolean | undefined;
   onRunPluginPrompt?: ((agentId: string, prompt: MarketplacePluginPrompt) => void) | undefined;
   connectors?: ConnectorRegistry | undefined;
   calls?: MarketplaceCalls | undefined;
@@ -229,6 +229,7 @@ const MAC_AUTOMATION_APP_NAME = {
 
 const SIGN_IN_RELAY_POLL_MS = 1_000;
 const GITHUB_READ_KEPT_MS = 5 * 60_000;
+const MCP_SERVERS_REFRESH_DELAY_MS = 250;
 
 export interface MarketplaceSignInRelayState {
   url: string;
@@ -253,6 +254,7 @@ export function createMarketplaceController(
   const activeAgentId = createMemo(() => props.activeAgentId);
   const hostServerId = createMemo(() => props.hostServerId);
   const libraryAllowed = createMemo(() => props.skillLibrary === true);
+  const newAgentsAllowed = createMemo(() => props.newAgentSkills === true);
   const mcpSignInRequest = createMemo(() => props.mcpSignInRequest ?? null);
 
   const [error, setErrorText] = createSignal<string | null>(null);
@@ -396,6 +398,13 @@ export function createMarketplaceController(
     read: Record<string, SkillRead>;
     installed: Record<string, InstalledSkill[]>;
   }>({ read: {}, installed: {} });
+  const [skillLimit, setSkillLimit] = createSignal<number | null>(null);
+  let limitReads = 0;
+  async function readLimit() {
+    const read = ++limitReads;
+    const limit = await readSkillLimit(skillCalls());
+    if (read === limitReads) setSkillLimit(limit);
+  }
   const skillReads = new Map<string, number>();
   const storedSkill = (agentId: string, skillId: string) =>
     skills.installed[agentId]?.find((skill) => skill.skillId === skillId);
@@ -485,6 +494,47 @@ export function createMarketplaceController(
       libraryDeletes -= 1;
       for (const agentId of holders) void readInstalled(agentId);
       void readLibrary();
+      void readNewAgentSkills();
+    }
+  }
+
+  const [newAgentSkills, setNewAgentSkills] = createSignal<readonly string[] | undefined>(undefined);
+  let newAgentReads = 0;
+  const newAgentCalls = () => {
+    const current = skillCalls();
+    return newAgentsAllowed() && current.newAgentSkills && current.setNewAgentSkill
+      ? { read: current.newAgentSkills, set: current.setNewAgentSkill }
+      : undefined;
+  };
+
+  async function readNewAgentSkills() {
+    const current = untrack(newAgentCalls);
+    if (!current) return;
+    const request = ++newAgentReads;
+    try {
+      const { skillIds } = await current.read();
+      if (newAgentReads === request) setNewAgentSkills(skillIds);
+    } catch (cause) {
+      if (newAgentReads === request) setError(marketplaceErrorMessage(cause), cause);
+    }
+  }
+
+  async function setNewAgentSkill(skill: MarketplaceSkillRef, on: boolean) {
+    const current = untrack(newAgentCalls);
+    if (!current) return;
+    const request = ++newAgentReads;
+    setError(null);
+    try {
+      const { skillIds } = await current.set({ skillId: skill.id, enabled: on });
+      if (newAgentReads === request) setNewAgentSkills(skillIds);
+      const text = currentText().t(on ? "marketplace.notice.newAgentsOn" : "marketplace.notice.newAgentsOff", {
+        name: skill.name,
+      });
+      setNotice(text);
+      toast(text);
+    } catch (cause) {
+      void readNewAgentSkills();
+      reportSkillFailure(marketplaceErrorMessage(cause), cause);
     }
   }
 
@@ -494,8 +544,10 @@ export function createMarketplaceController(
         const state = skills.read[agent.id] ?? "idle";
         if (state === "idle" || state === "failed") void readInstalled(agent.id);
       }
+      void readLimit();
     });
     void readLibrary();
+    void readNewAgentSkills();
   }
 
   let skillHost = untrack(() => props.hostServerId);
@@ -511,6 +563,10 @@ export function createMarketplaceController(
         });
         libraryReads += 1;
         setLibrary(undefined);
+        newAgentReads += 1;
+        setNewAgentSkills(undefined);
+        limitReads += 1;
+        setSkillLimit(null);
       }
       if (!open || !current.onChanged) return;
       return current.onChanged((agentId) => {
@@ -611,9 +667,10 @@ export function createMarketplaceController(
       if (restores.includes(agentId) || storedSkill(agentId, skill.id)) continue;
       const list = skills.installed[agentId] ?? [];
       const replaces = list.some((item) => isOtherGithubCommit(skill.id, item.skillId));
-      if (!replaces && skills.read[agentId] === "loaded" && assignedSkillCount(list) >= INPUT_LIMITS.agentSkills) {
+      const limit = skillLimit();
+      if (!replaces && limit !== null && skills.read[agentId] === "loaded" && assignedSkillCount(list) >= limit) {
         failed.push(nameOf(agentId));
-        reasons.add(t("skill.marketplace.limitReason", { limit: INPUT_LIMITS.agentSkills }));
+        reasons.add(t("skill.marketplace.limitReason", { limit }));
       } else installs.push(agentId);
     }
     const removes: Omit<ChangeRemoval, "removal">[] = [];
@@ -900,7 +957,8 @@ export function createMarketplaceController(
   const accountName = (app: MarketplacePluginApp, row: McpServerConfig) =>
     row.name === app.server.name ? app.name : row.name;
   const accountRenamable = (app: MarketplacePluginApp, row: McpServerConfig) =>
-    mcpAccountFragment(row.url) !== null || (app.server.transport === "http" && row.url === app.server.url);
+    mcpAccountFragment(row.url) !== null ||
+    (app.server.transport === "http" && sameSignInAddress(row.url, app.server.url));
   function appConnection(app: MarketplacePluginApp): MarketplaceAppConnection {
     const rows = heldApps(app);
     const accounts = rows.map((row) => ({
@@ -958,6 +1016,9 @@ export function createMarketplaceController(
       : null;
   });
 
+  const isCatalogServer = (server: McpServerConfig) =>
+    translatedPlugins().some((plugin) => plugin.apps.some((app) => isMarketplaceAppRow(server, app)));
+
   const apps = createMemo((): MarketplaceApp[] => {
     const plugins = translatedPlugins();
     return [
@@ -1001,7 +1062,7 @@ export function createMarketplaceController(
         }),
       ),
       ...servers()
-        .filter((server) => !plugins.some((plugin) => plugin.apps.some((app) => isMarketplaceAppRow(server, app))))
+        .filter((server) => !isCatalogServer(server))
         .map(
           (server): MarketplaceApp => ({
             kind: "custom",
@@ -1017,6 +1078,9 @@ export function createMarketplaceController(
 
   let serversRead = 0;
   let signInsRead = 0;
+  let serversRefresh = 0;
+  let refreshHeldFor: string | null = null;
+  const serversWriting: string[] = [];
   const [serversReadFor, setServersReadFor] = createSignal<string | null>(null);
   async function readServers(serverId: string) {
     const request = ++serversRead;
@@ -1030,6 +1094,53 @@ export function createMarketplaceController(
     setServers(configs);
     if (signInRequest === signInsRead) setSignIns(states);
     setServersReadFor(serverId);
+  }
+  function holdRefresh(serverId: string): boolean {
+    if (!serversWriting.includes(serverId)) return false;
+    refreshHeldFor = serverId;
+    return true;
+  }
+  async function refreshServers(serverId: string) {
+    if (holdRefresh(serverId)) return;
+    const refresh = ++serversRefresh;
+    const serversStarted = serversRead;
+    const signInsStarted = signInsRead;
+    const [configs, states] = await Promise.all([
+      calls()
+        .mcp.listMcpServers(serverId)
+        .catch(() => null),
+      calls()
+        .mcp.listMcpSignIns(serverId)
+        .then(mcpSignInRecord, () => null),
+    ]);
+    if (refresh !== serversRefresh || props.pluginServerId !== serverId || holdRefresh(serverId)) return;
+    if (configs && serversStarted === serversRead) {
+      serversRead += 1;
+      if (JSON.stringify(configs) !== JSON.stringify(servers())) setServers(configs);
+      setServersReadFor(serverId);
+    }
+    if (states && signInsStarted === signInsRead) {
+      signInsRead += 1;
+      setSignIns(states);
+    }
+  }
+  async function writeServers(serverId: string, write: () => Promise<McpServerConfig[]>): Promise<McpServerConfig[]> {
+    serversWriting.push(serverId);
+    try {
+      const written = await write();
+      if (props.pluginServerId === serverId) {
+        serversRead += 1;
+        setServers(written);
+        setServersReadFor(serverId);
+      }
+      return written;
+    } finally {
+      serversWriting.splice(serversWriting.indexOf(serverId), 1);
+      if (refreshHeldFor === serverId && !serversWriting.includes(serverId)) {
+        refreshHeldFor = null;
+        void refreshServers(serverId);
+      }
+    }
   }
   function listSignIns(serverId: string): Promise<Record<string, McpSignInState>> {
     return calls()
@@ -1051,6 +1162,21 @@ export function createMarketplaceController(
     () => (props.open ? props.pluginServerId : undefined),
     (serverId) => {
       if (serverId) void readServers(serverId);
+    },
+  );
+  createEffect(
+    () => [props.open ? props.pluginServerId : undefined, calls().onMcpServersChanged] as const,
+    ([serverId, onChanged]) => {
+      if (!serverId || !onChanged) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = onChanged(serverId, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void refreshServers(serverId), MCP_SERVERS_REFRESH_DELAY_MS);
+      });
+      return () => {
+        clearTimeout(timer);
+        stop();
+      };
     },
   );
   createEffect(
@@ -1093,6 +1219,7 @@ export function createMarketplaceController(
   );
   const mcpAccess: MarketplaceMcpAccess = {
     entry: (mcpServerId) => accessServers()?.[mcpServerId] ?? DEFAULT_MCP_SERVER_ACCESS,
+    covers: (mcpServerId) => accessServers()?.[mcpServerId] !== undefined,
     roles: accessRoles,
     busy: accessBusy,
     set: async (changes) => {
@@ -1284,7 +1411,7 @@ export function createMarketplaceController(
     const analytics = desktopAnalytics.scope();
     let next: McpServerConfig[];
     try {
-      next = await change(serverId);
+      next = await writeServers(serverId, () => change(serverId));
     } catch (cause) {
       analytics.track("team_action", {
         action,
@@ -1295,24 +1422,25 @@ export function createMarketplaceController(
       throw cause;
     }
     analytics.track("team_action", { action, result: "succeeded", server_kind: mcpServerKind() });
-    if (props.pluginServerId !== serverId) return next;
-    serversRead += 1;
-    setServers(next);
-    setServersReadFor(serverId);
-    void readSignIns(serverId);
+    if (props.pluginServerId === serverId) void readSignIns(serverId);
     return next;
   }
 
-  async function changeSignInApp(change: (serverId: string) => Promise<McpSignInAppState>) {
+  async function changeSignInApp(id: string, change: (serverId: string) => Promise<McpSignInAppState>) {
     const serverId = mcpServerId();
     const state = await change(serverId);
-    await readSignIns(serverId);
+    if (props.pluginServerId === serverId) {
+      mcpTools.signInChecks.clear(id);
+      await readSignIns(serverId);
+    }
     return state;
   }
 
   const mcpTools: McpServerTools = {
     servers,
+    isCatalogServer,
     signIns,
+    signInChecks: createMcpSignInChecks(() => props.pluginServerId, servers, signIns),
     save: async (config) => {
       const next = await changeMcpServers("mcp_server_saved", "mcp_server_save_failed", (serverId) =>
         calls().mcp.saveMcpServer({ config }, serverId),
@@ -1331,6 +1459,7 @@ export function createMarketplaceController(
         server_kind: mcpServerKind(),
         ...(result.error ? { failure_code: "mcp_server_test_failed" } : {}),
       });
+      await readSignIns(serverId);
       return result;
     },
     setEnabled: async (id, enabled) => {
@@ -1359,6 +1488,7 @@ export function createMarketplaceController(
       const serverId = mcpServerId();
       const states = await calls().mcp.signOutMcpServer({ mcpServerId: id }, serverId);
       if (props.pluginServerId === serverId) {
+        mcpTools.signInChecks.clear(id);
         signInsRead += 1;
         setSignIns(mcpSignInRecord(states));
       }
@@ -1402,9 +1532,9 @@ export function createMarketplaceController(
       return {
         load: (id: string) => mcp.mcpSignInApp({ mcpServerId: id }, serverId),
         save: (input: SaveMcpSignInAppInput) =>
-          changeSignInApp((serverId) => calls().mcp.saveMcpSignInApp(input, serverId)),
+          changeSignInApp(input.mcpServerId, (serverId) => calls().mcp.saveMcpSignInApp(input, serverId)),
         remove: (id: string) =>
-          changeSignInApp((serverId) => calls().mcp.removeMcpSignInApp({ mcpServerId: id }, serverId)),
+          changeSignInApp(id, (serverId) => calls().mcp.removeMcpSignInApp({ mcpServerId: id }, serverId)),
       };
     },
   };
@@ -1511,7 +1641,9 @@ export function createMarketplaceController(
           const connection = appConnection(app);
           if (connection.paused && !connection.signInNeeded) {
             for (const row of heldApps(app))
-              setServers(await calls().mcp.setMcpServerEnabled({ mcpServerId: row.id, enabled: true }, serverId));
+              await writeServers(serverId, () =>
+                calls().mcp.setMcpServerEnabled({ mcpServerId: row.id, enabled: true }, serverId),
+              );
             continue;
           }
           const replaced = replacing.get(app.id);
@@ -1526,9 +1658,9 @@ export function createMarketplaceController(
           }
           const sharesSignIn = replaced !== undefined && sameSignInAddress(replaced.url, connected.url);
           if (replaced && !sharesSignIn)
-            setServers(await calls().mcp.removeMcpServer({ mcpServerId: replaced.id }, serverId));
+            await writeServers(serverId, () => calls().mcp.removeMcpServer({ mcpServerId: replaced.id }, serverId));
           const saved = { ...connected, enabled: true, ...(replaced && sharesSignIn ? { id: replaced.id } : {}) };
-          setServers(await calls().mcp.saveMcpServer({ config: saved }, serverId));
+          await writeServers(serverId, () => calls().mcp.saveMcpServer({ config: saved }, serverId));
         }
       } catch (cause) {
         await undoSkills(agentId, addedSkills);
@@ -1722,7 +1854,9 @@ export function createMarketplaceController(
     const saved = await run(async () => {
       const connected = await connectStep(app, currentPluginAppConfig(row, app), row);
       if (!connected) return false;
-      setServers(await calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId));
+      await writeServers(serverId, () =>
+        calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId),
+      );
       return true;
     });
     if (saved !== false) {
@@ -1764,7 +1898,7 @@ export function createMarketplaceController(
     const saved = await run(async () => {
       const connected = await connectStep(app, config, config, account?.steps);
       if (!connected) return false;
-      setServers(await calls().mcp.saveMcpServer({ config: connected }, serverId));
+      await writeServers(serverId, () => calls().mcp.saveMcpServer({ config: connected }, serverId));
       return true;
     });
     if (saved) await readSignIns(serverId);
@@ -1787,8 +1921,9 @@ export function createMarketplaceController(
     const key = `app:${plugin.slug}`;
     if (busy[key]) return false;
     mark(key, true);
-    const saved = await run(() => calls().mcp.saveMcpServer({ config: { ...row, name: next } }, serverId));
-    if (saved) setServers(saved);
+    const saved = await run(() =>
+      writeServers(serverId, () => calls().mcp.saveMcpServer({ config: { ...row, name: next } }, serverId)),
+    );
     mark(key, false);
     return Boolean(saved);
   }
@@ -1835,7 +1970,7 @@ export function createMarketplaceController(
     let lastCause: unknown;
     for (const [app, config] of plugin.apps.flatMap((app) => heldApps(app).map((row) => [app, row] as const))) {
       try {
-        setServers(await calls().mcp.removeMcpServer({ mcpServerId: config.id }, serverId));
+        await writeServers(serverId, () => calls().mcp.removeMcpServer({ mcpServerId: config.id }, serverId));
       } catch (cause) {
         failures.push(`${accountName(app, config)}: ${marketplaceErrorMessage(cause)}`);
         lastCause = cause;
@@ -1980,6 +2115,7 @@ export function createMarketplaceController(
     skillRead: (agentId) => skills.read[agentId] ?? "idle",
     installedSkill,
     installedSkills,
+    skillLimit,
     skillBusy,
     changeSkill,
     setSkillEnabled,
@@ -1989,6 +2125,12 @@ export function createMarketplaceController(
     },
     get librarySkills() {
       return libraryCalls() ? library : undefined;
+    },
+    get newAgentSkills() {
+      return newAgentCalls() ? newAgentSkills : undefined;
+    },
+    get setNewAgentSkill() {
+      return newAgentCalls() ? setNewAgentSkill : undefined;
     },
     get deleteLibrarySkills() {
       return libraryCalls() ? deleteLibrarySkills : undefined;

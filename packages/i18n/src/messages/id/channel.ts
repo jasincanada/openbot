@@ -5,6 +5,7 @@ export const messages = {
   "channel.retry.backupModel": "Model cadangan",
   "channel.parallel.label": "Agen secara bersamaan",
   "channel.parallel.default": "{count} (bawaan)",
+  "channel.handoffs.label": "Pengalihan per permintaan",
   "channel.retry.when": "Tidak ada balasan dari agen",
   "channel.retry.wait": "Tunggu saya",
   "channel.retry.backup": "Coba lagi, lalu gunakan model cadangan",
@@ -34,10 +35,10 @@ export const messages = {
   "channel.stoppedTask.label": "Tugas yang dihentikan untuk {name}",
   "channel.stoppedTask.reassignLabel": "Alihkan tugas {name} yang dihentikan",
   "channel.stoppedTask.cancel": "Batalkan tugas",
-  "channel.stoppedTask.assignmentLoop":
-    "{names} terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
-  "channel.stoppedTask.assignmentLoopMembers":
-    "Anggota terlalu sering saling mengalihkan tugas ini. Tugas dihentikan untuk mencegah pengulangan tanpa akhir.",
+  "channel.stoppedTask.handoffs": { other: "Dihentikan setelah {count} pengalihan" },
+  "channel.stoppedTask.continueLonger": "Lanjutkan lebih lama",
+  "channel.stoppedTask.handoffMenu": "Pengalihan sebelum saluran ini berhenti",
+  "channel.stoppedTask.handoffsNow": { other: "Saluran ini sekarang berhenti setelah {count} pengalihan." },
   "channel.conversation.noMembers": "Tambahkan agen di pengaturan saluran untuk memulai pekerjaan.",
   "channel.conversation.waitFull": "Menunggu - {name} mulai saat ada tugas yang selesai",
   "channel.conversation.waitPlace": "Menunggu - {name} mulai saat ada tempat kosong. Sedang bekerja: {working}",
@@ -48,6 +49,10 @@ export const messages = {
   "channel.conversation.waitLimitReset": "Menunggu - {name} mencapai batas penggunaan hingga {reset}",
   "channel.conversation.askSomeoneElse": "Minta yang lain",
   "channel.conversation.waitWork": "Menunggu - {name} mulai setelah pekerjaannya saat ini selesai",
+  "channel.conversation.waitStart": "Menunggu - {name} belum mulai",
+  "channel.conversation.waitRestart": "Menunggu - {name} mulai setelah dimulai ulang",
+  "channel.conversation.waitServerBusy": "Menunggu - {name} mulai saat komputer ini bisa menjalankan utas lain",
+  "channel.conversation.waitOneTurn": "Menunggu - penyedia {name} menjalankan satu giliran dalam satu waktu",
   "channel.conversation.waitingCount": { other: "{count} menunggu" },
   "channel.conversation.waitReasonHere": "Menyelesaikan tugas lain dahulu",
   "channel.conversation.waitReasonElsewhere": "Sedang bekerja di {channel}",
@@ -56,6 +61,10 @@ export const messages = {
   "channel.conversation.waitReasonFolder": "{holder} menggunakan folder {folder} dahulu",
   "channel.conversation.waitReasonBrowser": "{holder} menggunakan browser dahulu",
   "channel.conversation.waitReasonWork": "Mulai setelah pekerjaan saat ini selesai",
+  "channel.conversation.waitReasonStart": "Belum mulai",
+  "channel.conversation.waitReasonRestart": "Mulai setelah dimulai ulang",
+  "channel.conversation.waitReasonServerBusy": "Mulai saat komputer ini bisa menjalankan utas lain",
+  "channel.conversation.waitReasonOneTurn": "Penyedianya menjalankan satu giliran dalam satu waktu",
   "channel.conversation.waitReasonLimit": "Mencapai batas penggunaan",
   "channel.conversation.waitReasonLimitReset": "Mencapai batas penggunaan hingga {reset}",
   "channel.conversation.workingNow": "Sedang bekerja: {names}",
@@ -91,6 +100,8 @@ export const messages = {
   "channel.settings.compact.description":
     "Anggota menyimpan ringkasan singkat sesi saluran dan menggunakan lebih sedikit token.",
   "channel.settings.compact.failed": "Gagal memadatkan konteks saluran.",
+  "channel.settings.compact.started":
+    "Pemadatan dimulai. Anggota mempersingkat konteks saluran mereka di latar belakang.",
   "channel.settings.deleteHistory.title": "Hapus riwayat",
   "channel.settings.deleteHistory.description":
     "Pesan dihapus dan anggota melupakannya. Konfigurasi saluran tetap sama.",

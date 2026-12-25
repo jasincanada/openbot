@@ -9,6 +9,7 @@ export const messages = {
   "routine.kind.monthly": "毎月",
   "routine.kind.yearly": "毎年",
   "routine.kind.custom": "カスタム",
+  "routine.kind.interval": "一定間隔",
   "routine.feed.calendarName": "OpenBot のルーティン",
   "routine.feed.eventAgent": "エージェント: {name}",
   "routine.feed.eventChannel": "チャンネル: {name}",
@@ -102,6 +103,8 @@ export const messages = {
   "routine.picker.cronExpression": "cron 式",
   "routine.picker.lateMonthDay": "{day} 日がない月はスキップされます。",
   "routine.picker.cronHint": "5 つのフィールド: 分、時、日、月、曜日。",
+  "routine.picker.intervalFirstRun": "初回の実行: {start}",
+  "routine.picker.intervalStarted": "開始: {start}",
 
   "routine.history.title": "実行履歴",
   "routine.history.empty": "まだ実行されていません。",
@@ -118,6 +121,9 @@ export const messages = {
   "routine.history.skipped": { other: "{count} 件スキップ: 予定時刻に実行されませんでした" },
   "routine.history.skippedMore": { other: "{count} 件を超えてスキップ: 予定時刻に実行されませんでした" },
   "routine.history.ranLate": "{time} に遅れて実行",
+  "routine.history.nothingNew": "新しい情報なし",
+  "routine.history.linkedFailed": "{name} が失敗しました: {reason}",
+  "routine.history.linkedUnfinished": "{name} は完了しませんでした。",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "Webhook のリクエストを読み込めませんでした。",
 
@@ -280,6 +286,7 @@ export const messages = {
   "routine.trigger.monthlyDescription": "毎月、指定した日に",
   "routine.trigger.yearlyDescription": "毎年、指定した日付に",
   "routine.trigger.customDescription": "cron スケジュールで",
+  "routine.trigger.intervalDescription": "一定の間隔で",
   "routine.trigger.webhookDescription": "この Webhook がリクエストを受信したとき",
   "routine.webhook.url": "エンドポイント",
   "routine.webhook.copyUrl": "エンドポイントをコピー",
@@ -340,6 +347,10 @@ export const messages = {
   "routine.settings.instructionPlaceholderChannel": "このチャンネルが行うことを説明してください。",
   "routine.settings.instructionNoUpdateHint":
     "報告することがないときに何も送らないようにするには、[[no-update]] と答えるようエージェントに指示してください。",
+  "routine.settings.model.agent": "エージェントと同じ ({model}、{effort})",
+  "routine.settings.model.own": "別のモデル",
+  "routine.settings.model.saveFailed":
+    "ルーティンは保存されましたが、モデルは保存されていません。もう一度お試しください。",
   "routine.settings.limitPolicy": "アカウントが上限に達している場合",
   "routine.settings.limitPolicy.wait": "待機してリセット後に実行",
   "routine.settings.limitPolicy.skip": "この実行をスキップ",

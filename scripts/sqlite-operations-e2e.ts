@@ -116,7 +116,7 @@ async function scale(_root: string, database: OpenBotDatabase, store: AgentStore
   });
   measure("Read sent count", () => assert.equal(database.readSentMessageStats().sentCount, size / 2));
   measure("Recover pending messages", () =>
-    assert.equal(database.readConversationRecoveryMessages(agentId, threadId, null).length, 0),
+    assert.equal(database.readConversationRecoveryMessages(agentId, threadId).length, 0),
   );
   const input = { agentId, threadId, activeTurnId: null, eventType: "conversation.snapshot-updated" };
   measure("Append chat message", (i) => {
@@ -358,10 +358,31 @@ if (!benchmark)
       eventType: "conversation.snapshot-updated",
     });
     assert.deepEqual(
-      database.readConversationRecoveryMessages(agent.id, threadId, "turn0").map((row) => row.id),
+      database.readConversationRecoveryMessages(agent.id, threadId).map((row) => row.id),
       ["m1", "m2", "m3", "m4"],
     );
-    assert.deepEqual(database.readConversationRecoveryMessages("other", threadId, "turn0"), []);
+    assert.deepEqual(database.readConversationRecoveryMessages("other", threadId), []);
+    const settled = pending.map((entry): ConversationMessage => {
+      if (entry.questionPrompt)
+        return { ...entry, questionPrompt: { ...entry.questionPrompt, resolution: { status: "expired" } } };
+      if (entry.nearPayment) return { ...entry, nearPayment: { ...entry.nearPayment, state: "uncertain" } };
+      if (entry.subagents)
+        return { ...entry, subagents: entry.subagents.map((task) => ({ ...task, status: "completed" })) };
+      return { ...entry, status: "streaming" };
+    });
+    database.persistConversationChanges({
+      agentId: agent.id,
+      threadId,
+      activeTurnId: null,
+      changedMessages: [{ ...reply, status: "interrupted" }, ...settled],
+      eventType: "conversation.snapshot-updated",
+    });
+    assert.deepEqual(
+      database.readConversationRecoveryMessages(agent.id, threadId).map((row) => row.id),
+      ["m5"],
+    );
+    database.deleteThreadHistory({ agentId: agent.id, threadId });
+    assert.deepEqual(database.readConversationRecoveryMessages(agent.id, threadId), []);
   });
 if (!benchmark) await exercise("settings", settings);
 if (!benchmark) await exercise("automation", automation);
