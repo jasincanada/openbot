@@ -46,7 +46,7 @@ function commandOutput(file: string, args: readonly string[]): Promise<string> {
     execFile(
       file,
       [...args],
-      { timeout: PROCESS_READ_TIMEOUT_MS, maxBuffer: PROCESS_TABLE_LIMIT_BYTES },
+      { timeout: PROCESS_READ_TIMEOUT_MS, maxBuffer: PROCESS_TABLE_LIMIT_BYTES, windowsHide: true },
       (error, stdout) => (error ? reject(error) : resolve(stdout)),
     );
   });

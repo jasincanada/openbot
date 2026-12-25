@@ -114,12 +114,16 @@ export const exportOpenBotData = Effect.fn("Archive.exportOpenBotData")(function
         }
         if (process.platform === "win32") {
           yield* archiveCall(() =>
-            execFileAsync("powershell.exe", [
-              "-NoProfile",
-              "-NonInteractive",
-              "-Command",
-              `Compress-Archive -LiteralPath '${powerShellLiteral(exportRoot)}' -DestinationPath '${powerShellLiteral(archiveCandidate)}' -Force`,
-            ]),
+            execFileAsync(
+              "powershell.exe",
+              [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                `Compress-Archive -LiteralPath '${powerShellLiteral(exportRoot)}' -DestinationPath '${powerShellLiteral(archiveCandidate)}' -Force`,
+              ],
+              { windowsHide: true },
+            ),
           ).pipe(Effect.uninterruptible);
         } else if (process.platform === "darwin") {
           yield* archiveCall(() =>

@@ -2357,6 +2357,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             execFileAsync(target.command, target.args, {
               timeout: timeoutMs,
               maxBuffer: 64 * 1024,
+              windowsHide: true,
               windowsVerbatimArguments: target.windowsVerbatimArguments,
               env: { ...claudeEnvironment(this.#cli), ...this.#environment(withApiKey) },
             }),
@@ -6054,7 +6055,13 @@ function spawnClaudeProcessGroup(
   stderr: ClaudeStderrTail,
 ): SpawnedProcess {
   const launch = withParentDeathSignal(command, args, { cwd, env });
-  const child = spawn(launch.command, launch.args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
+  const child = spawn(launch.command, launch.args, {
+    cwd,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    detached: true,
+    windowsHide: true,
+  });
   endProcessGroupOnExit(child);
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   child.stderr.on("error", () => {});

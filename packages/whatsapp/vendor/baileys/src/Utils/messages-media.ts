@@ -123,7 +123,7 @@ const extractVideoThumb = async (
 ) =>
 	new Promise<void>((resolve, reject) => {
 		const cmd = `ffmpeg -ss ${time} -i ${path} -y -vf scale=${size.width}:-1 -vframes 1 -f image2 ${destPath}`
-		exec(cmd, err => {
+		exec(cmd, { windowsHide: true }, err => {
 			if (err) {
 				reject(err)
 			} else {
