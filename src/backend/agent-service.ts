@@ -542,7 +542,7 @@ import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
 import { ChannelRoutineScheduler } from "./channel-routine-scheduler";
-import { ChannelService, channelLeadFailureText, channelResultId } from "./channel-service";
+import { ChannelLeadCannotRoute, ChannelService, channelLeadFailureText, channelResultId } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import { coalescedPasses } from "./coalesced-passes";
 import type { ConversationMarkerExclusions } from "./conversation-read-store";
@@ -2399,14 +2399,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               : this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model)) ??
             undefined;
           const leadStarted = yield* Effect.result(this.#providers.ensureProvider(lead.provider));
+          const leadModel = Result.isSuccess(leadStarted) ? modelOf(lead) : undefined;
+          const readyLeadCannotRoute =
+            !providerRunsToolless(lead.provider) &&
+            Result.isSuccess(leadStarted) &&
+            (leadModel !== undefined || this.#listPendingAtStart(lead.provider));
           let selected = lead;
-          let model = Result.isSuccess(leadStarted) ? modelOf(lead) : undefined;
+          let model = readyLeadCannotRoute ? undefined : leadModel;
           for (const fallback of fallbacks) {
             if (model) break;
+            if (!providerRunsToolless(fallback.provider)) continue;
             if (Result.isFailure(yield* Effect.result(this.#providers.ensureProvider(fallback.provider)))) continue;
             model = modelOf(fallback);
             selected = fallback;
           }
+          if (!model && readyLeadCannotRoute)
+            return yield* new ProfileGenerationFailed({ cause: new ChannelLeadCannotRoute() });
           if (!model && !background && Result.isSuccess(leadStarted) && this.#listPendingAtStart(lead.provider)) {
             model = savedModelOption(lead);
             selected = lead;
@@ -2422,7 +2430,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             return yield* new ProfileGenerationFailed({ cause: new Error(unlisted) });
           }
           if (selected !== lead)
-            logger.info("A channel used a member's model because the lead's model is unavailable.", {
+            logger.info("A channel used a member's model because the lead's model cannot do this step.", {
               leadProvider: lead.provider,
               leadModel: lead.model,
               provider: selected.provider,
@@ -2440,7 +2448,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? { ...model, defaultReasoningEffort: selected.reasoningEffort }
               : model;
           const memberCannotRoute = (cause: unknown) =>
-            !background && selected !== lead && !leadTakesRequestAfter(cause);
+            !background && !readyLeadCannotRoute && selected !== lead && !leadTakesRequestAfter(cause);
           const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
           let providerError: RoutingFailure | null = null;
@@ -2488,6 +2496,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             )
             .pipe(
               Effect.tapError((failure) => {
+                if (readyLeadCannotRoute)
+                  logger.warn("A member's model failed in a step that the lead's model cannot do.", {
+                    provider: selected.provider,
+                    model: selected.model,
+                    cause: failureMessages(failure.cause).map((message) => this.#mcp.redact(message)),
+                  });
                 if (Result.isSuccess(leadStarted) && memberCannotRoute(failure.cause) && this.#mayFailOver(lead.id))
                   this.#holdUnavailableLead(lead, sourceText("error.backend.channelLeadModelUnavailable"));
                 const resetsAt =
@@ -2552,6 +2566,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 return Effect.void;
               }),
               Effect.mapError((failure) => {
+                if (readyLeadCannotRoute) return new ProfileGenerationFailed({ cause: new ChannelLeadCannotRoute() });
                 if (memberCannotRoute(failure.cause))
                   return new ProfileGenerationFailed({
                     cause: new Error(sourceText("error.backend.channelLeadModelUnavailable"), { cause: failure }),

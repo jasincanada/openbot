@@ -3575,7 +3575,8 @@ MCP servers with `--disable-shell`, `--disable-write`, empty hooks, and session 
 It cannot meet the tool-free profile requirement. Generate the profile with another provider,
 then select Muse for the agent. For the same reason, workflow model steps and AI conditions do not
 offer Muse models (`providerRunsToolless` in `packages/contracts/src/agent-providers.ts`), and a
-saved step that names Muse fails with `error.workflow.providerNoSteps` before a client starts. The
+saved step that names Muse fails with `error.workflow.providerNoSteps` before a client starts. A channel
+with a Muse lead routes on a member's model, or the lead takes the message (see `agents.md`). The
 local echo test and synthetic MCP marker record this limit in
 `.openbot-build/muse-check/profile-mcp.mjs` and `profile-mcp-report.json`; this is not a live model
 authentication test.

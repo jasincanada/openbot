@@ -167,6 +167,14 @@ class ChannelRoutingError extends Schema.TaggedError<ChannelRoutingError>()("Cha
   }
 }
 
+export class ChannelLeadCannotRoute extends Schema.TaggedError<ChannelLeadCannotRoute>()("ChannelLeadCannotRoute", {
+  message: Schema.String,
+}) {
+  constructor() {
+    super({ message: "The lead's provider cannot run a turn without tools, and no member's model did it." });
+  }
+}
+
 const TASK_EXPECTED_RESULT = "Complete the requested work and report the result.";
 const CHROME_MESSAGE_LIMIT = 200;
 const ROUTING_RECENT_MESSAGES = 5;
@@ -1997,6 +2005,8 @@ export class ChannelService {
           );
           const timedOut = Result.isFailure(generated) && routingTimedOut(generated.failure.cause);
           const usedTool = Result.isFailure(generated) && routingUsedTool(generated.failure.cause);
+          const leadCannotRoute =
+            Result.isFailure(generated) && generated.failure.cause instanceof ChannelLeadCannotRoute;
           const leadNow = this.hooks.agents().find((agent) => agent.id === lead.id);
           const unexplained =
             Result.isFailure(generated) &&
@@ -2005,7 +2015,7 @@ export class ChannelService {
             sameAgentModelChoice(lead, leadNow) &&
             !this.hooks.usageLimited?.(lead.id) &&
             !this.hooks.failedOver?.(lead.id);
-          const response = timedOut || usedTool || unexplained ? "" : channelResult(generated);
+          const response = timedOut || usedTool || leadCannotRoute || unexplained ? "" : channelResult(generated);
           if (this.#deletedChannels.has(channelId)) return;
           if (this.routingState(channelId, task.id) !== revision) {
             this.#wakeAgain.add(channelId);
@@ -2023,6 +2033,13 @@ export class ChannelService {
             decision = { agentId: lead.id };
           } else if (usedTool) {
             logger.warn("A routing turn tried to use a tool, so the lead takes the request.", {
+              channelId,
+              provider: lead.provider,
+              model: lead.model,
+            });
+            decision = { agentId: lead.id };
+          } else if (leadCannotRoute) {
+            logger.info("No member's model routed for a lead that cannot route, so the lead takes the request.", {
               channelId,
               provider: lead.provider,
               model: lead.model,

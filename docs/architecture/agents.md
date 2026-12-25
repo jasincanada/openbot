@@ -2361,6 +2361,10 @@ agent is signed out (`routingSignInRefusal`). The hold (`#holdUnavailableLead`) 
 another agent on the same model does not move. While a provider still lists its models after a start,
 routing uses the lead's saved model and nothing moves. With no ready backup, the task stops with the same
 error as before (#39237).
+A lead whose provider cannot run a turn without tools (`providerRunsToolless`, today only Muse) never routes.
+The first member with a listed model on another provider routes for it, and also writes the channel summary.
+When no member can, or that member's turn fails, the lead takes the message (`ChannelLeadCannotRoute`). The
+lead's model is healthy, so there is no hold and no move to a backup (#39360).
 A failed sign-in (`authentication`) holds the whole provider account, not only the model that failed,
 when one sign-in covers the account (a provider with `ProviderAccounts.support`: ChatGPT, Claude,
 Grok, Antigravity and Cursor). `UsageLimitGate.isFailed` is then true for each model of that account
