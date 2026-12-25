@@ -4218,6 +4218,18 @@ try {
       writeFileSync(codexRoutingHangFile, "");
     });
     assert.deepEqual(memberFailed, done(lead.id), "The lead takes the message when the member's model fails.");
+    const hangs = () => readLog<string>(`${codexRoutingHangFile}.log`).length;
+    const hangsBefore = hangs();
+    codexRequestTimeoutMs = CODEX_SILENT_START_TIMEOUT_MS;
+    writeFileSync(codexRoutingHangFile, "initialize");
+    const moving = toMixed("Prepare the notes. route-to-second");
+    await waitFor("the member's routing turn to start", () => hangs() > hangsBefore).finally(() => {
+      codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
+      writeFileSync(codexRoutingHangFile, "");
+    });
+    await runCauseEffect(service.updateAgent({ agentId: lead.id, provider: "codex", model: helper.model }));
+    assert.deepEqual(await moving, done(helper.id), "A lead that moved to another model routes the message again.");
+    await runCauseEffect(service.updateAgent({ agentId: lead.id, provider: "muse", model: museModel.id }));
     const toMuseOnly = await channelOf("Muse only", museMember.id);
     assert.deepEqual(
       await toMuseOnly("Prepare the notes."),
@@ -4231,6 +4243,20 @@ try {
       return current.version > 0 ? current : null;
     });
     assert.equal(summary.text, "Done.", "The member's model writes the summary.");
+    const routingTurns = () =>
+      readLog<CodexTurn>(codexLog).filter(({ input }) => input.includes("Select the channel members")).length;
+    const limitText = "usage-empty case:muse-helper";
+    await runCauseEffect(service.sendMessage({ agentId: helper.id, text: limitText, attachmentDraftIds: [] }));
+    await waitFor("the member to wait for its usage limit", () =>
+      service.listQueue(helper.id).deliveries.some(({ status }) => status === "queued"),
+    );
+    const turnsBefore = routingTurns();
+    assert.deepEqual(
+      await toMixed("Prepare the notes. route-to-second"),
+      done(lead.id),
+      "The lead takes the message while the member is at its usage limit.",
+    );
+    assert.equal(routingTurns(), turnsBefore, "A member at its usage limit gets no routing turn.");
     assert.equal(museSideClients, sideClients, "Muse gets no turn without tools.");
     for (const agent of [lead, museMember]) {
       assert.equal(agentOf(agent.id).provider, "muse", `${agent.name} stays on Muse.`);

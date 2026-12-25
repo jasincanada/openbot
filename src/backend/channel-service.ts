@@ -2005,9 +2005,11 @@ export class ChannelService {
           );
           const timedOut = Result.isFailure(generated) && routingTimedOut(generated.failure.cause);
           const usedTool = Result.isFailure(generated) && routingUsedTool(generated.failure.cause);
-          const leadCannotRoute =
-            Result.isFailure(generated) && generated.failure.cause instanceof ChannelLeadCannotRoute;
           const leadNow = this.hooks.agents().find((agent) => agent.id === lead.id);
+          const leadCannotRoute =
+            Result.isFailure(generated) &&
+            generated.failure.cause instanceof ChannelLeadCannotRoute &&
+            (leadNow === undefined || sameAgentModelChoice(lead, leadNow));
           const unexplained =
             Result.isFailure(generated) &&
             routingUnexplained(generated.failure.cause) &&

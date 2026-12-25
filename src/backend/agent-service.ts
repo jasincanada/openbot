@@ -2409,6 +2409,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           for (const fallback of fallbacks) {
             if (model) break;
             if (!providerRunsToolless(fallback.provider)) continue;
+            if (readyLeadCannotRoute && !this.#usageLimits.mayDrain(fallback.id)) continue;
             if (Result.isFailure(yield* Effect.result(this.#providers.ensureProvider(fallback.provider)))) continue;
             model = modelOf(fallback);
             selected = fallback;
