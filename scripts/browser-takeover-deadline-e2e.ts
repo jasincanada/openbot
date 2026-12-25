@@ -942,7 +942,8 @@ try {
         markNeedsAttention: () => {},
         markRunningForTurn: () => {},
         runsTurn: (turnId) => turnId.startsWith("routine-") || turnId.startsWith("workflow-"),
-        workflowStepOfTurn: (turnId) => (turnId.startsWith("workflow-") ? turnId.slice(0, "workflow-1".length) : null),
+        workflowStepOfTurn: (turnId) =>
+          turnId.startsWith("workflow-") && !turnId.endsWith("-ended") ? turnId.slice(0, "workflow-1".length) : null,
       },
       emit: (event) => limitedEvents.push(event),
       emitError: () => {},
@@ -1454,6 +1455,14 @@ try {
     limited.expireWorkflowStepQuestions("workflow-3");
     assert.deepEqual(openPrompts(), [], "the end of the step left the question of a subagent open");
     await client.answered(helper);
+    const afterEnd = await ask("workflow-3-ended");
+    assert.match(afterEnd.next, /stays open in the chat until the user answers it/);
+    assert.deepEqual(
+      openPrompts(),
+      [afterEnd.id],
+      "a question after the end of the step did not stay open in the chat",
+    );
+    limited.expireDetached(AGENT, THREAD);
     const separate = limitedRegistry(() => null);
     showQuestion(separate, "workflow-4-thread", { subagent: true });
     separate.expireWorkflowStepQuestions("workflow-4");
