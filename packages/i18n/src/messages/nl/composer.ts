@@ -39,6 +39,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Je hebt de volledige planlimiet van {provider} gebruikt. Je agents gebruiken je tegoed tot de limiet {reset} wordt gereset.",
   "composer.usageLimit.creditsTitle": "Tegoed in gebruik",
+  "composer.usageLimit.groupResets":
+    "Je hebt je limiet voor {provider} voor {group} volledig gebruikt. De limiet wordt op {reset} gereset.",
+  "composer.usageLimit.groupSelectModel":
+    "Je hebt je limiet voor {provider} voor {group} volledig gebruikt. Kies een ander model om door te gaan.",
   "composer.usageLimit.resets":
     "Je hebt je limiet voor {provider} volledig gebruikt. De limiet wordt op {reset} gereset.",
   "composer.usageLimit.selectModel":
@@ -92,6 +96,8 @@ export const messages = {
   "composer.reply.cancel": "Antwoord annuleren",
   "composer.attachment.remove": "{name} verwijderen",
   "composer.attachment.adding": "{name} toevoegen",
+  "composer.attachment.missing": "Niet meer beschikbaar. Voeg het opnieuw toe.",
+  "composer.attachment.attachAgain": "{name} opnieuw toevoegen",
   "composer.placeholder.hostSetup": "Rond de configuratie van de aanbieder op je host af om te beginnen",
   "composer.placeholder.connectHost": "Maak verbinding met je host om te beginnen",
   "composer.placeholder.hostSleeping": "Deze server slaapt. Druk op een toets of klik om hem te wekken",
@@ -106,11 +112,13 @@ export const messages = {
     "Voorgesteld bericht: {text}. Druk op Tab om het te gebruiken of op Esc om het te verwijderen.",
   "composer.add.label": "Toevoegen aan prompt",
   "composer.add.files": "Bestanden bijvoegen",
+  "composer.add.tooltip": "Bestanden bijvoegen en meer",
   "composer.add.teach": "Een taak aanleren",
   "composer.add.skill": "Vaardigheid gebruiken",
   "composer.upload.cancel": "Uploaden annuleren",
   "composer.upload.uploading": "{name} wordt geüpload",
   "composer.upload.progress": "{sent} van {total}",
+  "composer.upload.stalled": "Geen voortgang. Check je verbinding.",
   "composer.upload.failed": "Uploaden mislukt",
   "composer.upload.retry": "{name} opnieuw proberen",
   "composer.voice.progress": "Spraakmodel downloaden {progress}%",
@@ -138,6 +146,7 @@ export const messages = {
   "composer.error.editEnded": "De bewerking in de wachtrij is beëindigd.",
   "composer.error.keepAttachments": "Kan deze bijlagen niet bij de bewerking houden.",
   "composer.error.attachmentLimit": "Je kunt maximaal {limit} bestanden bijvoegen.",
+  "composer.error.folderNotAttached": "Mappen kun je niet bijvoegen: {name}. Voeg de bestanden uit de map toe.",
   "composer.error.queuedUnavailable": "Dit bericht in de wachtrij is niet meer beschikbaar.",
   "composer.error.holdQueued": "Kan het bericht in de wachtrij niet vasthouden om te bewerken.",
   "composer.error.cancelEdit": "Kan de bewerking in de wachtrij niet annuleren. Probeer het opnieuw.",
@@ -152,6 +161,9 @@ export const messages = {
   "composer.voice.prepareFailed": "Kan het spraakmodel niet voorbereiden. Probeer het opnieuw.",
   "composer.voice.noSpeechRecorded": "Er is geen spraak opgenomen.",
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
+  "composer.voice.otherLanguageOffer":
+    "Dicteren kent 25 Europese talen, zoals Engels. Als je een andere taal hebt gesproken, selecteer je die. Dicteren gebruikt dan een groter model ({size}).",
+  "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",
   "composer.voice.silentMicrophone": "De microfoon ‘{microphone}’ stuurde geen geluid.",
   "composer.voice.silentMicrophoneUnnamed": "De microfoon stuurde geen geluid.",
   "composer.voice.silentMicrophoneHelp.mac":
@@ -160,6 +172,7 @@ export const messages = {
     "Open Instellingen → Systeem → Geluid en kies je microfoon onder Invoer.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open de geluidsinstellingen van je computer en kies je microfoon als invoerapparaat.",
+  "composer.voice.dictationFailed": "Kan het dicteren niet starten.",
   "composer.voice.readFailed": "Kan het antwoord niet voorlezen.",
   "composer.voice.languageUnsupported": "Kan het antwoord niet voorlezen. Deze taal is nog niet beschikbaar.",
   "composer.error.saveEditTryAgain": "Kan deze wijziging niet opslaan op deze computer. Probeer het opnieuw.",

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { type Unstable_DevWorker, unstable_dev } from "wrangler";
+import { applyLocalD1Migrations } from "../../../scripts/local-worker-storage.ts";
 import type {
   D1Session,
   ProbeClaimSession,
@@ -46,6 +47,7 @@ interface ProbeResult {
   open?: boolean;
   revoked?: boolean | null;
   valid?: boolean[];
+  authEpoch?: number;
   objectCalls: string[];
   accountCalls: string[];
   background: number;
@@ -84,6 +86,8 @@ const HOSTS = [
   "h-colo-ticket",
   "h-colo-session",
   "h-colo-open",
+  "h-peer",
+  "h-peer-target",
 ] as const;
 const OPEN_ONLY_USER = "e";
 const OPEN_ONLY_HOST = "h-colo-open";
@@ -167,7 +171,7 @@ async function startProbe(vars: Record<string, string>) {
   );
   const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" };
   const wrangler = (args: string[]) => run(WRANGLER, args, { cwd: work, env, maxBuffer: 64 * 1024 * 1024 });
-  await wrangler(["d1", "migrations", "apply", "openbot-auth", "--local", "--persist-to", state, "-c", config]);
+  await applyLocalD1Migrations({ config, persistTo: state, database: "openbot-auth" });
   const seed = join(work, "seed.sql");
   await writeFile(seed, seedSql(Date.now()));
   await wrangler(["d1", "execute", "openbot-auth", "--local", "--persist-to", state, "-c", config, "--file", seed]);
@@ -308,7 +312,75 @@ async function measured(hostId: string, action: () => Promise<ProbeResult[]>) {
 
 const refused = (result: ProbeResult) => !result.ok && result.status === 401 && result.code === "host_unauthorized";
 
+const hostRowSessions = (result: ProbeResult) =>
+  result.d1.filter((entry) => entry.sql.includes("FROM remote_hosts")).map((entry) => entry.session);
+
 try {
+  const peer = (options: ProbeOptions, targetHostId: string, bookmark = false) =>
+    call(options, { op: "peer-ticket", hostId: "h-peer", token: "token-h-peer", targetHostId, bookmark });
+  const coldPeer = await peer(OBJECT, "h-peer-target");
+  const peerTicket = await peer(OBJECT, "h-peer-target");
+  check(
+    "object source: a peer ticket reads no host row from D1",
+    coldPeer.ok && peerTicket.ok && hostRowSessions(peerTicket).length === 0,
+    { cold: summary(coldPeer), ticket: summary(peerTicket), sessions: hostRowSessions(peerTicket) },
+  );
+  const LAGGING: ProbeOptions = { ...OBJECT, laggingReplica: "on" };
+  const laggingPeer = await peer(LAGGING, "h-peer-target", true);
+  check(
+    "object source: a peer ticket does not depend on a replica that is behind",
+    laggingPeer.ok && hostRowSessions(laggingPeer).length === 0,
+    { ticket: summary(laggingPeer), sessions: hostRowSessions(laggingPeer) },
+  );
+  await call(OBJECT, {
+    op: "d1",
+    sql: "UPDATE remote_hosts SET auth_epoch = 7 WHERE host_id = ?",
+    binds: ["h-peer-target"],
+  });
+  const overlaid = await peer(OBJECT, "h-peer-target");
+  check(
+    "object source: a peer ticket gets the auth epoch of the object, not of the D1 row",
+    overlaid.ok && overlaid.authEpoch === 1,
+    { ticket: summary(overlaid), authEpoch: overlaid.authEpoch },
+  );
+  const unknownPeer = await peer(OBJECT, "h-absent");
+  check(
+    "object source: a peer ticket for an unknown host is refused",
+    !unknownPeer.ok && unknownPeer.status === 404,
+    summary(unknownPeer),
+  );
+  const ABSENCE: ProbeOptions = { ...OBJECT, absenceCache: "on" };
+  const firstAbsent = await peer(ABSENCE, "h-absent-again");
+  const absentReads = await truthReads("h-absent-again");
+  const secondAbsent = await peer(ABSENCE, "h-absent-again");
+  const absentReadsAfter = await truthReads("h-absent-again");
+  check(
+    "object source: the next peer ticket for an unknown host asks no object and reads no host row",
+    firstAbsent.status === 404 &&
+      secondAbsent.status === 404 &&
+      hostRowSessions(firstAbsent).length > 0 &&
+      hostRowSessions(secondAbsent).length === 0 &&
+      absentReadsAfter === absentReads,
+    { first: hostRowSessions(firstAbsent), second: hostRowSessions(secondAbsent), absentReads, absentReadsAfter },
+  );
+  const DOWN_ABSENCE: ProbeOptions = { ...ABSENCE, object: "down" };
+  const downPeer = await peer(DOWN_ABSENCE, "h-quiet");
+  const upPeer = await peer(ABSENCE, "h-quiet");
+  check(
+    "object source: a host that exists is not taken for an unknown host when its object is down",
+    !downPeer.ok && downPeer.status === 503 && downPeer.code === "host_truth_unavailable" && upPeer.ok,
+    { down: summary(downPeer), up: summary(upPeer) },
+  );
+  const HOMES: ProbeOptions = { ...OBJECT, signalHomes: "on" };
+  const hostTicket = () => call(HOMES, { op: "host-ticket", hostId: "h-peer", token: "token-h-peer" });
+  const placedTicket = await hostTicket();
+  const keptTicket = await hostTicket();
+  check(
+    "object source: a host ticket that keeps its Signal home reads no host row from D1",
+    placedTicket.ok && keptTicket.ok && hostRowSessions(keptTicket).length === 0,
+    { placed: hostRowSessions(placedTicket), kept: hostRowSessions(keptTicket) },
+  );
+
   const warm = await start(OBJECT, "a", "h-quiet");
   const objectBefore = await objectState(OBJECT, "h-quiet");
   const startB = await start(OBJECT, "b", "h-quiet");

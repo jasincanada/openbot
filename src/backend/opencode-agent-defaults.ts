@@ -218,19 +218,48 @@ function configHasMediaSetup(text: string, paysForMedia: (provider: string) => b
   );
 }
 
+export function openCodeUserConfigFiles(env: NodeJS.ProcessEnv, home = homedir()): string[] {
+  const userFile = env.OPENCODE_CONFIG?.trim();
+  return [
+    ...globalConfigFolders(env, home).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
+    ...(userFile ? [userFile] : []),
+  ];
+}
+
 export function openCodeUserConfigHasMediaSetup(
   env: NodeJS.ProcessEnv,
   paysForMedia: (provider: string) => boolean,
   home = homedir(),
 ): boolean {
-  const userFile = env.OPENCODE_CONFIG?.trim();
-  const files = [
-    ...globalConfigFolders(env, home).flatMap((folder) => GLOBAL_CONFIG_FILES.map((name) => join(folder, name))),
-    ...(userFile ? [userFile] : []),
-  ];
-  return files.some((file) => {
+  return openCodeUserConfigFiles(env, home).some((file) => {
     const text = readTextOrNull(file);
     return text !== null && configHasMediaSetup(text, paysForMedia);
+  });
+}
+
+const UserProviderModels = Schema.optional(
+  Schema.Record(
+    Schema.String,
+    Schema.Struct({ models: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)) }),
+  ),
+);
+
+const decodeUserModels = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ provider: UserProviderModels, providers: UserProviderModels })),
+);
+
+export function openCodeUserConfigSetsModel(env: NodeJS.ProcessEnv, modelId: string, projectFolder: string): boolean {
+  const separator = modelId.indexOf("/");
+  const service = modelId.slice(0, separator);
+  const model = modelId.slice(separator + 1);
+  const projectFiles = OPENCODE_SECOND_MAJOR_CONFIG_FILES.map((name) => join(projectFolder, name));
+  return [...openCodeUserConfigFiles(env), ...projectFiles].some((file) => {
+    const text = readTextOrNull(file);
+    if (text === null) return false;
+    const config = decodeUserModels(stripJsonc(text));
+    if (Option.isNone(config)) return true;
+    const { provider, providers } = config.value;
+    return [provider, providers].some((entries) => entries?.[service]?.models?.[model] !== undefined);
   });
 }
 
@@ -265,6 +294,15 @@ function readTextOrNull(file: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function writeWhenChanged(folder: string, name: string, content: string): void {
+  const file = join(folder, name);
+  if (readTextOrNull(file) === content) return;
+  mkdirSync(folder, { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, content);
+  renameSync(temporary, file);
 }
 
 function hasWebSearchAnswer(env: NodeJS.ProcessEnv, home: string): boolean | null {
@@ -350,18 +388,13 @@ export function openCodeAgentDefaultsEnv(
       : ruleLayer;
   if (!layer) return {};
   const folder = join(stateDirectory, "opencode");
-  const file = join(folder, asksBeforeChanges ? APPROVAL_DEFAULTS_FILE : DEFAULTS_FILE);
+  const name = asksBeforeChanges ? APPROVAL_DEFAULTS_FILE : DEFAULTS_FILE;
   const content = `${JSON.stringify(layer, null, 2)}\n`;
   try {
-    if (readTextOrNull(file) !== content) {
-      mkdirSync(folder, { recursive: true });
-      const temporary = `${file}.${process.pid}.tmp`;
-      writeFileSync(temporary, content);
-      renameSync(temporary, file);
-    }
+    writeWhenChanged(folder, name, content);
   } catch (cause) {
     logger.warn("OpenBot could not write its OpenCode prompt rules.", toLogValue(cause));
     return {};
   }
-  return { OPENCODE_CONFIG: file };
+  return { OPENCODE_CONFIG: join(folder, name) };
 }

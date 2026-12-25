@@ -28,7 +28,7 @@ export function senderDecision(rules: WhatsAppSenderRules, facts: SenderFacts): 
   if (facts.isSelfChat) return { type: "allow" };
   const allowedGroup = facts.isGroup && rules.groups.has(facts.chatJid);
   const allowedContact = !facts.isGroup && facts.contactNumber !== null && allowsContact(rules, facts.contactNumber);
-  if (facts.fromMe) return allowedGroup || allowedContact ? { type: "save" } : { type: "ignore" };
+  if (facts.fromMe && !allowedGroup) return allowedContact ? { type: "save" } : { type: "ignore" };
   if (facts.isGroup) {
     if (!allowedGroup) return { type: "ignore" };
     return rules.readOnly.has(facts.chatJid) ? { type: "save" } : { type: "allow" };
@@ -71,6 +71,14 @@ export function lacksCountryCode(number: string): boolean {
 
 export function allowsContact(rules: WhatsAppSenderRules, number: string): boolean {
   return whatsAppNumberForms(number).some((form) => rules.contacts.has(form));
+}
+
+export function contactName(rules: WhatsAppSenderRules, number: string): string | null {
+  for (const form of whatsAppNumberForms(number)) {
+    const name = rules.contacts.get(form);
+    if (name) return name;
+  }
+  return null;
 }
 
 export class WhatsAppPairingRequests {

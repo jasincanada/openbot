@@ -1,4 +1,5 @@
 import type { BrowserElementPickerLabels } from "@openbot/contracts/ipc";
+import { BROWSER_SITE_DATA_CAPABILITY } from "@openbot/contracts/team-protocol/browser-site-data-v1";
 import BrowserFullView from "@openbot/ui/features/browser/BrowserFullView";
 import BrowserLocalSignInDialog from "@openbot/ui/features/browser/BrowserLocalSignInDialog";
 import type { BrowserPageMenu } from "@openbot/ui/features/browser/browser-page-cover";
@@ -33,6 +34,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     openBrowserWindow,
     reloadBrowserTab,
     stopBrowserTab,
+    clearBrowserSiteData,
     answerBrowserHttpSignIn,
     setActiveRightPanel,
     setBrowserSurfaceElement,
@@ -51,6 +53,9 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     browserTabs,
     changeBrowserElementNotes,
     startedBrowserElementPickers,
+    liveViewTakeoverFocus,
+    clearTakeoverPageFocus,
+    browserPressHold,
   } = useConversationViewScope();
   const { t } = useText();
   const controls = createBrowserFullViewControls();
@@ -176,6 +181,11 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       onReopenTab={controls.reopenTab}
       onReload={(tabId) => void reloadBrowserTab(tabId)}
       onStop={(tabId) => void stopBrowserTab(tabId)}
+      onClearSiteData={
+        props.server?.kind !== "remote" || serverSupportsCapability(props.server, BROWSER_SITE_DATA_CAPABILITY)
+          ? clearBrowserSiteData
+          : undefined
+      }
       onNavigate={(tabId, direction) => void navigateBrowserTab(tabId, direction)}
       onOpenAddress={(url, tabId) => void openBrowserAddress(url, tabId === undefined)}
       canEnterPip={browserCanDetach()}
@@ -188,6 +198,10 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       }
       liveViewRuntime={props.browserRuntime ?? conversationPort().browser}
       liveViewClipboard={serverSupportsCapability(props.server, "browser-view-clipboard")}
+      liveViewFocus={full() && liveViewTakeoverFocus()}
+      onLiveViewFocused={clearTakeoverPageFocus}
+      onLiveViewPress={full() ? browserPressHold.press : undefined}
+      onLiveViewLeave={full() ? browserPressHold.leave : undefined}
       pageShownElsewhere={nativePageShownElsewhere() ? pageShownHere : undefined}
       onBack={() => setActiveRightPanel("browser")}
       onOpenFullView={full() ? undefined : () => setActiveRightPanel("browser-expanded")}
@@ -213,6 +227,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
               pending={current().pending}
               error={current().error}
               onReopen={() => localSignIn.reopen(current().tabId, current().url)}
+              onRestart={() => localSignIn.restart(current().tabId)}
               onCancel={localSignIn.cancel}
               onDone={localSignIn.finish}
             />

@@ -37,6 +37,7 @@ const Updates = createSimpleContext({
       }
       if (phase === "ready") {
         try {
+          idleRestartToast.showAfterNextRequest();
           const next = await updatesPort().update.install();
           setStatus(next);
           analytics.track("update_action", { action: "install", result: "succeeded", phase: next.phase });
@@ -84,6 +85,7 @@ const Updates = createSimpleContext({
     createScheduledUpdateToast({ status, cancel: cancelScheduledRestart });
 
     async function restartWhenIdle(): Promise<void> {
+      idleRestartToast.showAfterNextRequest();
       setStatus(await updatesPort().update.restartWhenIdle(idleRestartTarget(status())));
     }
 
@@ -96,13 +98,22 @@ const Updates = createSimpleContext({
     }
 
     const { openAppSettings } = useSettings();
-    createIdleRestartToast({
+    const openUpdateSettings = (trigger?: HTMLElement) => openAppSettings(trigger ?? null, "updates");
+    const idleRestartToast = createIdleRestartToast({
       status,
       cancel: cancelIdleRestart,
-      openSettings: () => openAppSettings(null, "updates"),
+      openSettings: () => openUpdateSettings(),
     });
 
-    return { status, runAction, cancelScheduledRestart, restartWhenIdle, cancelIdleRestart, restartNow };
+    return {
+      status,
+      runAction,
+      openUpdateSettings,
+      cancelScheduledRestart,
+      restartWhenIdle,
+      cancelIdleRestart,
+      restartNow,
+    };
   },
 });
 

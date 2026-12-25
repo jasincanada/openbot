@@ -91,6 +91,8 @@ export const messages = {
   "marketplace.app.reconnect": "Hubungkan kembali",
   "marketplace.app.connectNamed": "Hubungkan {name}",
   "marketplace.app.reconnectNamed": "Hubungkan kembali {name}",
+  "marketplace.app.addAgent": "Tambah agen",
+  "marketplace.app.addAgentNamed": "Tambah agen untuk {name}",
   "marketplace.app.connected": "Terhubung",
   "marketplace.app.attention": "Perlu perhatian",
   "marketplace.app.partialTitle": "{name} belum lengkap",
@@ -325,7 +327,7 @@ export const messages = {
     "Siapkan file pembayaran untuk pengembang. Buat daftar layar, komponen, dan gaya.",
   "marketplace.plugin.figma.prompt.audit": "Periksa ketidakkonsistenan jarak dan penggunaan warna di file ini.",
   "marketplace.plugin.figma.prompt.assets": "Ekstrak ikon pemasaran dalam ukuran 2x untuk paket aplikasi.",
-  "marketplace.plugin.paper.tagline": "Kanvas desain berbasis HTML dan CSS",
+  "marketplace.plugin.paper.tagline": "Memakai Paper Desktop",
   "marketplace.plugin.paper.description":
     "Paper memungkinkan agen membaca dan menulis file desain yang terbuka di Paper Desktop. Agen dapat memeriksa artboard, pilihan, gaya hasil komputasi, JSX, dan token, serta membuat atau mengubah bingkai, teks, dan gaya. Instal Paper Desktop, jalankan sekali, dan buka file sebelum mulai. OpenBot menjalankan CLI Paper yang diinstal oleh Paper Desktop. Paper tidak memerlukan kunci. Alat tulis mengubah file yang terbuka, jadi tinjau setiap perubahan sebelum menyetujuinya.",
   "marketplace.plugin.paper.app":
@@ -336,6 +338,13 @@ export const messages = {
     "Gunakan gaya dalam repositori ini dan buat desain halaman pengaturan di Paper.",
   "marketplace.plugin.paper.prompt.tokens":
     "Buat daftar token desain di file Paper yang terbuka dan bandingkan dengan tema kita.",
+  "marketplace.plugin.paperCloud.tagline": "Tanpa Paper Desktop",
+  "marketplace.plugin.paperCloud.description":
+    "Paper memungkinkan agen membaca dan menulis file desain Paper Anda. Agen dapat memeriksa artboard, pilihan, gaya hasil komputasi, JSX, dan token, serta membuat atau mengubah bingkai, teks, dan gaya. Masuk dengan akun Paper Anda. OpenBot terhubung ke server MCP jarak jauh Paper, jadi Anda tidak memerlukan Paper Desktop, juga saat agen Anda berjalan di server. Paper menyebut server ini akses awal. Alat tulis mengubah file Anda, jadi tinjau setiap perubahan sebelum menyetujuinya.",
+  "marketplace.plugin.paperCloud.app":
+    "Membaca dan menulis file Paper Anda melalui server MCP jarak jauh Paper. Setiap pengguna masuk ke akun Paper sendiri.",
+  "marketplace.plugin.paperCloud.prompt.tokens":
+    "Buat daftar token desain di file Paper saya dan bandingkan dengan tema kita.",
   "marketplace.plugin.higgsfield.tagline": "Gambar, video, dan audio AI",
   "marketplace.plugin.higgsfield.description":
     "Higgsfield memungkinkan agen membuat gambar, video, karakter, dan audio dengan model Higgsfield seperti Seedance, Kling, Veo, dan MiniMax Hailuo, memeriksa saldo kredit, serta menjelajahi Pustaka Aset. Hasilnya disimpan di Higgsfield Assets milik pengguna. Setiap pengguna masuk ke akun Higgsfield sendiri melalui browser. Setiap pembuatan menggunakan kredit akun tersebut sesuai tarif standar, termasuk pada paket tanpa batas.",
@@ -489,7 +498,8 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "Apa isi catatan saya tentang keputusan dalam proyek ini?",
   "marketplace.plugin.obsidian.prompt.save": "Simpan keputusan ini sebagai catatan baru di brankas saya.",
   "marketplace.plugin.obsidian.prompt.log": "Tambahkan ringkasan pekerjaan hari ini ke catatan Log kerja saya.",
-  "marketplace.plugin.obsidian.hint.apiKey": "Di Obsidian, buka Settings > Local REST API dan salin kunci API.",
+  "marketplace.plugin.obsidian.hint.apiKey":
+    'Di Obsidian, buka Pengaturan > Plugin komunitas > Telusuri, lalu instal dan aktifkan "Local REST API with MCP" dari Adam Coddington. Salin kunci API dari pengaturan plugin tersebut.',
   "marketplace.plugin.resend.tagline": "Email transaksional",
   "marketplace.plugin.resend.description":
     "Resend memungkinkan agen mengirim email transaksional dan memeriksa pengiriman melalui satu API. Kunci API dari dasbor Resend dikirim ke server lokal sebagai satu variabel lingkungan.",
@@ -754,6 +764,7 @@ export const messages = {
   "marketplace.skills.github.openName": "Buka {repository} di GitHub",
   "marketplace.skills.status.notAdded": "Belum ditambahkan",
   "marketplace.skills.status.on": "Pada {agents}",
+  "marketplace.skills.status.newAgents": "Pada agen baru",
   "marketplace.skills.agentCount": { other: "{count} agen" },
   "marketplace.skills.allAgents": "semua agen",
   "marketplace.skills.agentsTitle": "Agen · {total}",
@@ -770,6 +781,11 @@ export const messages = {
   "marketplace.skills.addToAgents": "Tambahkan ke agen",
   "marketplace.skills.onOf": "Pada {have} dari {total}",
   "marketplace.skills.chooseAgents": "{name} ada pada {agents}. Pilih agen",
+  "marketplace.skills.newAgents.choice": "Tambahkan juga ke agen baru",
+  "marketplace.skills.newAgents.title": "Agen baru",
+  "marketplace.skills.newAgents.description": "Agen yang dibuat nanti mendapat keahlian ini",
+  "marketplace.skills.newAgents.inline": "agen baru",
+  "marketplace.skills.newAgents.removeName": "Hapus {name} dari agen baru",
   "marketplace.skills.dialog.list": "Agen yang memiliki {name}",
   "marketplace.skills.dialog.search": { other: "Cari di antara {count} agen" },
   "marketplace.skills.dialog.all": { other: "Semua {count} agen" },
@@ -806,6 +822,8 @@ export const messages = {
   "marketplace.notice.serverRemoved": "{name} dihapus.",
   "marketplace.notice.skillInstalled": { other: "{name} dipasang pada {count} agen." },
   "marketplace.notice.skillRemoved": { other: "{name} dihapus dari {count} agen." },
+  "marketplace.notice.newAgentsOn": "{name} ditambahkan ke setiap agen baru.",
+  "marketplace.notice.newAgentsOff": "{name} tidak lagi ditambahkan ke agen baru.",
   "marketplace.error.skillPartial": "{name} tidak berubah pada agen berikut: {agents}. {reason}",
   "marketplace.error.openLink": "Gagal membuka tautan.",
   "marketplace.error.copyLink": "Gagal menyalin tautan.",

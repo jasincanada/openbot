@@ -99,17 +99,25 @@ const Settings = createSimpleContext({
     const [pendingPluginSlug, setPendingPluginSlug] = createSignal<string | null>(null);
     const [pendingPluginConnect, setPendingPluginConnect] = createSignal(false);
     const [pendingMcpSignIn, setPendingMcpSignIn] = createSignal<string | null>(null);
-    const [mcpSignIns, setMcpSignIns] = createSignal<{
+    const [mcpSignIns, storeMcpSignIns] = createSignal<{
       serverId: string;
       states: Readonly<Record<string, McpSignInState>>;
     } | null>(null);
+    let mcpSignInsRead = 0;
+    function setMcpSignIns(signIns: { serverId: string; states: Readonly<Record<string, McpSignInState>> }): void {
+      mcpSignInsRead += 1;
+      storeMcpSignIns(signIns);
+    }
     function refreshMcpSignIns(serverId: string | undefined): void {
-      if (!serverId || mcpSignIns()?.serverId !== serverId) return;
+      if (!serverId) return;
+      const read = ++mcpSignInsRead;
       void desktopMarketplaceCalls()
         .mcp.listMcpSignIns(serverId)
         .then(mcpSignInRecord, () => null)
         .then((states) => {
-          if (states && mcpSignIns()?.serverId === serverId) setMcpSignIns({ serverId, states });
+          if (read !== mcpSignInsRead) return;
+          const known = mcpSignIns();
+          storeMcpSignIns({ serverId, states: states ?? (known?.serverId === serverId ? known.states : {}) });
         });
     }
     const [pendingMarketplaceListing, setPendingMarketplaceListing] = createSignal<MarketplaceListingLink | null>(null);
@@ -477,6 +485,12 @@ const Settings = createSimpleContext({
       openAppSettings(trigger, "notifications");
     }
 
+    function openMarketplaceApp(request: { appId: string; connect: boolean }): void {
+      setPendingPluginConnect(request.connect);
+      setPendingPluginSlug(request.appId);
+      setSkillsMarketplaceOpen(true);
+    }
+
     function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey, trigger?: HTMLElement | null): void {
       setAppSettingRowRequest({ tab, anchor, nonce: ++appSettingRowNonce });
       setAppSettingsTab(undefined);
@@ -750,6 +764,7 @@ const Settings = createSimpleContext({
       openNotificationLevels,
       appSettingRowRequest,
       openAppSettingRow,
+      openMarketplaceApp,
       hostedServerDeleteRequest,
       openHostedServerDelete,
       mobileInstallRequest,

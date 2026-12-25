@@ -11,10 +11,14 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
+import { UnlistedPromptAnswer } from "../src/backend/agent/inactive-attention-request";
+import { ProviderUnavailableError } from "../src/backend/agent/provider-unavailable";
+import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AgentInstructionsRefusedError } from "../src/main/agent-instructions-files";
 import {
   AutomationServer,
@@ -27,6 +31,7 @@ const root = mkdtempSync(join(tmpdir(), "automation-service-"));
 const project = resolve(import.meta.dirname, "..");
 const reportDirectory = join(project, ".openbot-build", "automation-cli-e2e");
 const executable = join(project, "resources", "cli", "openbot-cli.mjs");
+const SKIPPED_AT_LIMIT = sourceText("status.agent.routineSkippedUsageLimit");
 
 type State = NonNullable<ReturnType<AutomationServerOptions["delivery"]>>;
 type Execution = {
@@ -34,6 +39,12 @@ type Execution = {
   stdout: string;
   stderr: string;
 };
+
+const providerSecret = "local-script-saved-value-7431";
+const sendFailures = new Map<string, Error>([
+  ["provider broken", new ProviderUnavailableError(`Claude did not accept ${providerSecret}.`)],
+  ["send breaks", new Error("An unexpected detail.")],
+]);
 
 const outcomes = new Map([
   ["please fail", "error"],
@@ -110,8 +121,10 @@ const routines = new Map<string, Routine>();
 const instructions = new Map<string, string>([["agent-ada", "# Ada\nBe brief."]]);
 let busy = false;
 let approvalCommand: string | null = null;
+let openQuestion: { detached?: true } | null = null;
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
 let turnedOff: ReadonlySet<string> | undefined;
+let atLimit = false;
 
 const options: AutomationServerOptions = {
   root,
@@ -192,10 +205,15 @@ const options: AutomationServerOptions = {
     };
     return Effect.succeed(agent);
   },
-  runRoutine() {
-    assert.fail("This CLI scenario must not start a routine.");
-  },
+  runRoutine: () =>
+    Effect.succeed(
+      atLimit
+        ? { id: "run-skipped", deliveryId: null, status: "cancelled", error: SKIPPED_AT_LIMIT }
+        : { id: "run-queued", deliveryId: "delivery-of-run", status: "queued", error: null },
+    ),
   sendMessage: ({ agentId, text }) => {
+    const failure = sendFailures.get(text);
+    if (failure) return Effect.fail(new AgentLifecycleFailed({ operation: "send message", cause: failure }));
     const key = `delivery-${1 + deliveries.size}`;
     deliveries.set(key, waitingTurn(agentId, text, key));
     return Effect.succeed({
@@ -206,7 +224,16 @@ const options: AutomationServerOptions = {
   getLocalAttention: (agentId) => {
     const waiting = Array.from(deliveries.values()).at(-1)?.attention === agentId;
     return {
-      prompts: [],
+      prompts: openQuestion
+        ? [
+            {
+              requestId: "prompt-1",
+              requiresOpenBot: false,
+              questions: [{ id: "build", header: "Build", question: "Which build?", isSecret: false, options: null }],
+              ...openQuestion,
+            },
+          ]
+        : [],
       approvals:
         waiting && approvalCommand
           ? [
@@ -227,7 +254,15 @@ const options: AutomationServerOptions = {
       browserTakeovers: waiting ? [{ requestId: "takeover-1", requiresOpenBot: true }] : [],
     };
   },
-  respondToLocalAttention: () => Effect.void,
+  respondToLocalAttention: (_agentId, input) =>
+    input.kind === "prompt" && input.requestId === "choice-only"
+      ? Effect.fail(
+          new AgentLifecycleFailed({
+            operation: "respondToLocalAttention",
+            cause: new UnlistedPromptAnswer(sourceText("error.backend.promptChoiceOnly")),
+          }),
+        )
+      : Effect.void,
   delivery: (id) => deliveries.get(id)?.read() ?? null,
   turnAnswer: (_, turn) => `Answer of ${turn}`,
   updateAgent: (change) => {
@@ -358,6 +393,7 @@ async function postSettings(
   return post(`/v1/agents/${agentId}/settings`, body);
 }
 interface RawRequest {
+  answers?: Record<string, string[]>;
   name?: string;
   description?: string;
   initialMessage?: string;
@@ -373,6 +409,10 @@ function connectionValue(file: "url" | "token") {
 }
 
 async function post(path: string, body: RawRequest): Promise<number> {
+  return (await postForText(path, body)).status;
+}
+
+async function postForText(path: string, body: RawRequest): Promise<{ status: number; text: string }> {
   const url = connectionValue("url");
   const bearer = connectionValue("token");
   const response = await fetch(`${url}${path}`, {
@@ -380,8 +420,9 @@ async function post(path: string, body: RawRequest): Promise<number> {
     headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  outputs.push(await response.text());
-  return response.status;
+  const text = await response.text();
+  outputs.push(text);
+  return { status: response.status, text };
 }
 
 let completed = false;
@@ -426,6 +467,20 @@ try {
     3,
     (run) => parsed(run).state === "needs-person",
   );
+  openQuestion = { detached: true };
+  await jsonCase(
+    "A question that no longer holds the turn does not stop the wait",
+    ["run", "Ada", "go on", "--wait"],
+    0,
+    {
+      status: "completed",
+    },
+  );
+  openQuestion = {};
+  await jsonCase("A question with no mark stops the wait", ["run", "Ada", "hold", "--wait"], 3, {
+    state: "needs-person",
+  });
+  openQuestion = null;
   await check("status of an unknown delivery exits 1", ["status", "Ada", "delivery-404"], 1, (run) => {
     return run.stderr.length > 0;
   });
@@ -523,6 +578,19 @@ try {
     ["agent", "set-account", "Ada", "a0000000000000000"],
     1,
     (run) => run.stderr.includes("internal error") && !run.stderr.includes("disk full"),
+  );
+  registerSecretValue(providerSecret);
+  await check(
+    "a message to a provider that does not start exits 1 with the masked reason",
+    ["run", "Ada", "provider broken"],
+    1,
+    (run) => run.stderr.includes("Claude did not accept [redacted]") && !run.stderr.includes(providerSecret),
+  );
+  await check(
+    "an unexpected message failure exits 1 without its detail",
+    ["run", "Ada", "send breaks"],
+    1,
+    (run) => run.stderr.includes("internal error") && !run.stderr.includes("unexpected detail"),
   );
   await cliError(
     "Reject invalid account paths",
@@ -674,6 +742,14 @@ try {
     (run) => parsed(run).instructions.text === "From stdin" && instructions.get("agent-ada") === "From stdin",
     "From stdin",
   );
+  const typed = { answers: { "question-0": ["Make it shorter first"] } };
+  const accepted = await post("/v1/agents/agent-ada/prompts/open-question/answer", typed);
+  const unlisted = await post("/v1/agents/agent-ada/prompts/choice-only/answer", typed);
+  checks.push({
+    name: "an answer that is no listed choice is refused",
+    passed: accepted === 200 && unlisted === 400,
+    detail: { accepted, unlisted },
+  });
   const stale = await post("/v1/agents/agent-ada/instructions", { text: "late", expected: "old text" });
   checks.push({
     name: "an instructions save with an old expected text is refused",
@@ -758,6 +834,26 @@ try {
       return routines.get("routine-1")?.active === false;
     },
   );
+  const runPath = "/v1/agents/agent-ada/routines/routine-1/run";
+  atLimit = true;
+  const skippedRun = await postForText(runPath, {});
+  atLimit = false;
+  const queuedRun = await postForText(runPath, {});
+  checks.push({
+    name: "a routine run that is skipped at the usage limit answers with the reason",
+    passed:
+      skippedRun.status === 202 &&
+      skippedRun.text ===
+        JSON.stringify({ runId: "run-skipped", deliveryId: null, status: "cancelled", reason: SKIPPED_AT_LIMIT }),
+    detail: skippedRun,
+  });
+  checks.push({
+    name: "a queued routine run answers with its delivery only",
+    passed:
+      queuedRun.status === 202 &&
+      queuedRun.text === JSON.stringify({ runId: "run-queued", deliveryId: "delivery-of-run" }),
+    detail: queuedRun,
+  });
   await check(
     "routine delete removes the routine",
     ["routine", "delete", "Ada", "routine-1"],

@@ -16,6 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { NEW_AGENT_PREVIEW } from "@openbot/contracts/agent-welcome";
 import { avatarFileExtension, isAvatarMimeType, isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProfileDraft } from "@openbot/contracts/ipc";
@@ -78,7 +79,9 @@ import { isGeneratedAgentId, isUuidV4, legacyAgentId } from "@openbot/contracts/
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
+import { isPreviewOf, previewText } from "./agent/preview-text";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
+import { StudioHistory } from "./agent/studio-history";
 import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomically } from "./atomic-json-file";
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
@@ -145,8 +148,6 @@ const LEGACY_AVATAR_COLORS = [
   "gray",
 ] as const;
 
-const NEW_AGENT_PREVIEW = "No messages yet";
-const AGENT_PREVIEW_MAX_LENGTH = 180;
 const DEFAULT_AGENT_MODEL: AgentModelId = "gpt-6.3-astra";
 export const DEFAULT_AGENT_PROVIDER: AgentProviderId = "codex";
 const DEFAULT_REASONING_EFFORT: AgentReasoningEffort = "low";
@@ -247,10 +248,6 @@ function prepareWorkspace(agent: StoredAgent) {
   return ensureWorkspaceDirectory(agent).pipe(Effect.map((): AgentSummary => ({ ...agent })));
 }
 
-function previewText(text: string) {
-  return text.slice(0, AGENT_PREVIEW_MAX_LENGTH);
-}
-
 export class AgentStore {
   readonly #statePath: string;
   readonly #agentsRoot: string;
@@ -263,6 +260,7 @@ export class AgentStore {
   readonly #automationRoot: string;
   readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
+  readonly studioHistory: StudioHistory;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
@@ -292,6 +290,12 @@ export class AgentStore {
     this.#database = database;
     this.#agentDefaults = agentDefaults;
     this.#agentLimit = agentLimit;
+    this.studioHistory = new StudioHistory(
+      join(userDataPath, "app-studio-history"),
+      this.#agentsRoot,
+      (id) => this.get(id),
+      () => this.#agentDefaults().commitCoAuthor,
+    );
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
@@ -443,6 +447,11 @@ export class AgentStore {
       if (input.avatarHue !== null && !isAvatarHue(input.avatarHue)) throw new Error("Invalid avatar hue.");
       if (input.avatarColor != null && !isAvatarColor(input.avatarColor)) throw new Error("Invalid avatar color.");
       const record = this.#createRecord(`agent-${randomUUID()}`, name, "", description);
+      if (input.setupGuide) {
+        if (name !== "OpenBot" || this.#state.agents.some((agent) => agent.setupGuide))
+          throw new Error(sourceText("error.agent.setupGuideProtected"));
+        record.setupGuide = true;
+      }
       if (input.workspaceOnly) {
         record.access = "workspace";
         record.computerUse = false;
@@ -1088,13 +1097,20 @@ export class AgentStore {
     };
   }
 
+  agentForDeletion(id: string): AgentSummary | undefined {
+    const agent = this.get(id);
+    if (agent?.setupGuide) throw new Error(sourceText("error.agent.setupGuideProtected"));
+    return agent;
+  }
+
   deleteAgent = Effect.fn("AgentStore.deleteAgent")(function* (
     this: AgentStore,
     id: string,
+    reason: "delete" | "rollback-creation" = "delete",
   ): Effect.fn.Return<AgentSummary | null, StoredStateFailure> {
     try {
       validateAgentId(id);
-      const agent = this.#state.agents.find((candidate) => candidate.id === id);
+      const agent = reason === "rollback-creation" ? this.get(id) : this.agentForDeletion(id);
       for (const path of [
         join(this.#avatarsRoot, id),
         `${join(this.#avatarsRoot, id)}.openbot-stage`,
@@ -1110,6 +1126,7 @@ export class AgentStore {
         legacyPaths.push(join(this.#avatarsRoot, legacyId), join(this.#legacyAgentsRoot, legacyId));
       }
       for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
+      yield* this.studioHistory.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
       this.#state.agents = remaining;
@@ -1539,16 +1556,16 @@ export class AgentStore {
     id: string,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const apply = this.stageDeletedPreview(id, "");
+      const apply = this.stagePreview(id, "");
       apply?.();
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
 
-  stageDeletedPreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
+  stagePreview(id: string, replacement: string, expected?: string): (() => void) | undefined {
     const agent = this.#requireAgent(id);
-    if (expected !== undefined && agent.preview !== previewText(expected)) return;
+    if (expected !== undefined && !isPreviewOf(agent.preview, expected)) return;
     const preview = previewText(replacement);
     if (preview === agent.preview) return;
     const agents = this.#state.agents.map((item) => (item === agent ? { ...agent, preview } : item));
@@ -1970,6 +1987,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
   if (!isRecord(value) || !isStoredAgentBase(value)) return false;
   const record = value;
   return (
+    (record.setupGuide === undefined || record.setupGuide === true) &&
     (record.provider === undefined || isOneOf(AGENT_PROVIDERS, record.provider)) &&
     (record.sessionSettingOverrides === undefined || isAgentSessionSettingOverrides(record.sessionSettingOverrides)) &&
     (record.sessionSettingResets === undefined || isAgentSessionSettingResets(record.sessionSettingResets)) &&
@@ -2139,6 +2157,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
       : reset("sessionSettingOverrides", undefined);
   const agent: PersistedStoredAgent = {
     id,
+    ...(value.setupGuide === true ? { setupGuide: true } : {}),
     name: isString(value.name) ? value.name : reset("name", titleFromId(id)),
     title: isString(value.title) ? value.title : reset("title", ""),
     description: isString(value.description) ? value.description : reset("description", ""),

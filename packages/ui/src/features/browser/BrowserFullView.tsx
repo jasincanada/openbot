@@ -343,8 +343,12 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                   tabId={tabId()}
                   active={props.open}
                   clipboard={props.liveViewClipboard}
+                  focus={props.liveViewFocus === true}
+                  onFocused={props.onLiveViewFocused}
                   site={browserPageSite(props.tabs.find((entry) => entry.id === tabId())?.url)}
                   onFrameSize={setFrameSize}
+                  onPersonPress={props.onLiveViewPress}
+                  onPersonLeave={props.onLiveViewLeave}
                 />
               )}
             </Show>

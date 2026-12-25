@@ -18,6 +18,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: {skipped} memori dilewati karena kosong atau lebih panjang dari {limit} karakter.",
   "error.import.memoryLimit": "{name}: hanya {limit} memori pertama yang diimpor.",
+  "error.import.memoryInclusionReset":
+    "{name}: OpenBot tidak dapat memulihkan memori mana yang digunakan di setiap obrolan, jadi OpenBot memilihnya lagi.",
   "error.import.manifestMissing": "Ekspor harus memuat {manifest}.",
   "error.import.skillFolderMissing": "{name}: tidak ada SKILL.md di folder keahlian {skill}.",
   "error.import.avatarSkipped":
@@ -44,6 +46,17 @@ export const messages = {
   "error.import.entryDamaged": "File dalam ekspor rusak.",
   "error.import.foldersSkipped":
     "Sebanyak {number} file di folder .git dan node_modules tidak disertakan. Alat dapat membuatnya kembali.",
+  "error.import.fullPathsSkipped": {
+    other: "Sebanyak {count} file tidak disertakan karena namanya berupa path lengkap komputer.",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    other: "{name}: {count} keahlian tidak disertakan karena nama foldernya berupa path lengkap komputer.",
+  },
+  "error.import.onlyFullPaths":
+    "Semua nama file dalam ekspor berupa path lengkap komputer sehingga tidak ada yang dapat diimpor. Buat ekspor lagi dengan agen ekspor OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "Utas {name} tidak dipindahkan, hanya obrolan utamanya.",
+  "error.import.transferFoldersLeftOut":
+    "Folder seperti node_modules, .venv, dan .git tidak disertakan dalam file ruang kerja.",
   "error.import.empty": "Ekspor kosong.",
   "error.import.remoteZipTooLarge":
     "Untuk mengimpor ke server yang Anda ikuti, gunakan file ekspor .zip berukuran kurang dari 100 MB.",
@@ -86,8 +99,12 @@ export const messages = {
   "error.import.transferChannelInstructionsCut":
     "{name}: hanya {limit} karakter pertama instruksi saluran yang ada dalam file karena saluran baru dapat memuat {limit} karakter.",
   "error.import.transferSettingSkipped": "{name} tidak diimpor. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: model “{model}” untuk rutinitas “{routine}” belum tersedia di sini, jadi rutinitas memakai model agen.",
   "error.import.transferRunsSkipped": "{name}: riwayat pelaksanaan rutinitas “{routine}” tidak diimpor.",
   "error.import.transferSharedSkillsSkipped": "Keahlian bersama gagal dibaca sehingga tidak disertakan dalam file.",
+  "error.import.transferThreadModelMissing":
+    "{name}: model “{model}” untuk utas “{thread}” belum tersedia di sini, jadi utas memakai model agen.",
   "error.import.transferSharedSkillsNotAdded": "Gagal menambahkan keahlian bersama dalam file ke server ini.",
   "error.import.transferMemberPreferencesSkipped": { other: "Gagal menyimpan pilihan {count} anggota." },
   "error.import.transferSharedSkillExists":
@@ -98,10 +115,20 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "Satu alur rutinitas tidak disertakan dalam impor. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: agen khusus tidak diimpor karena menjalankan perintah. Periksa perintah “{command}” dan tambahkan kembali agen di Pengaturan.",
+  "error.import.transferOlderSkillLimit":
+    "Versi OpenBot yang lebih lama hanya mengimpor {limit} keahlian pertama dari setiap agen.",
   "error.import.transferSkillLimit":
     "{name}: hanya {limit} keahlian pertama dari {total} keahlian yang disertakan dalam file karena satu agen dapat memiliki {limit} keahlian.",
   "error.import.transferFilesGone":
     "Sebanyak {number} file dihapus selama ekspor sehingga tidak disertakan dalam file hasil ekspor.",
+  "error.import.transferFileBusy":
+    "Program lain sedang menggunakan “{item}”, sehingga ekspor tidak dapat membacanya. Tutup program tersebut, lalu coba lagi.",
+  "error.import.transferFileNoAccess":
+    "OpenBot tidak memiliki izin untuk membaca “{item}”. Ubah izinnya, lalu coba lagi.",
+  "error.import.transferFilePathLong":
+    "Jalur “{item}” terlalu panjang, sehingga ekspor tidak dapat membacanya. Pindahkan atau ganti namanya agar jalurnya lebih pendek, lalu coba lagi.",
+  "error.import.transferFileUnreadable":
+    "Ekspor tidak dapat membaca “{item}”. Tutup program yang menggunakannya, atau pindahkan dari folder ini, lalu coba lagi.",
   "error.import.transferProviderKey": "{name}: masukkan kembali kunci API di Pengaturan.",
   "error.import.transferAgentEnv": "{name}: masukkan kembali nilai {names} di Pengaturan.",
   "error.import.transferMcpValues":
@@ -143,4 +170,10 @@ export const messages = {
   "error.import.transferStalled": "Unggahan berhenti karena server tidak merespons. Periksa koneksi dan coba lagi.",
   "error.import.transferStepFailed": "Server ini tidak menyimpannya.",
   "error.import.transferNoSpace": "Ruang disk yang tersedia di server tidak cukup untuk file transfer ini.",
+  "error.import.transferDiskFull":
+    "Ruang disk yang tersedia di server tidak cukup untuk file transfer. Kosongkan ruang di server, lalu coba lagi.",
+  "error.import.transferQuotaReached":
+    "Server mencapai batas penyimpanannya, jadi tidak dapat menyimpan file transfer. Kosongkan ruang di server, lalu coba lagi.",
+  "error.import.transferStillPreparing":
+    "Server masih menyiapkan file. Tunggu beberapa menit, lalu coba lagi dengan pilihan yang sama.",
 } as const satisfies PartialTranslation<typeof source>;
