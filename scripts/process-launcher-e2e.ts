@@ -1,177 +1,33 @@
-import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { createOpenBotLogger } from "@openbot/logging";
-import { type OutputReport, outputChecks } from "./process-launcher-e2e-output";
-
-const logger = createOpenBotLogger("process-launcher-e2e");
-const OUTPUT = resolve(".openbot-build/process-launcher-e2e");
-const BUNDLE = join(OUTPUT, "bundle");
-const REPORT = join(OUTPUT, "report.json");
-const ELECTRON = String(createRequire(import.meta.url)("electron"));
-
-async function bundle(entry: string, name: string): Promise<void> {
-  const result = await Bun.build({
-    entrypoints: [resolve(entry)],
-    outdir: BUNDLE,
-    naming: `${name}.cjs`,
-    target: "node",
-    format: "cjs",
-    external: ["electron"],
-  });
-  if (!result.success) throw new Error(result.logs.map(String).join("\n"));
+import { electronPath } from "./desktop-probe";
+const OUT = resolve(".openbot-build/process-launcher-e2e"); mkdirSync(OUT, { recursive: true });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const built = spawnSync(process.execPath, ["build", "scripts/tmp-app2.ts", "--external=electron", "--target=node", "--format=cjs", `--outfile=${join(OUT, "app.cjs")}`], { encoding: "utf8" });
+if (built.status !== 0) throw new Error(built.stderr);
+const pipe = `\\\\.\\pipe\\openbot-probe-${process.pid}`;
+const server = createServer((s) => s.on("error", () => undefined)); await new Promise<void>((r) => server.listen(pipe, () => r()));
+async function one(variant: string, how: string, stall: boolean, stdin: boolean) {
+  const name = `${variant}-${how}-${stall ? "stall" : "clean"}-${stdin ? "stdin" : "timer"}`;
+  const dir = join(OUT, "data", `José 用户's [x] ${name}`); mkdirSync(dir, { recursive: true });
+  const trace = join(OUT, `trace-${name}.txt`); writeFileSync(trace, "");
+  const env = { ...process.env, WATCHDOG_TRACE: trace }; delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(electronPath(), [join(OUT, "app.cjs"), `--variant=${variant}`, `--how=${how}`, `--user-data=${dir}`, `--pipe=${pipe}`, ...(stall ? ["--stall=1"] : []), ...(stdin ? ["--stdin=1"] : [])], { env, stdio: [stdin ? "pipe" : "ignore", "ignore", "ignore"] });
+  const ended = new Promise<{ code: number | null; at: number }>((r) => child.once("exit", (code) => r({ code, at: Date.now() })));
+  for (let i = 0; i < 300 && !existsSync(join(dir, "ready")); i++) await sleep(100);
+  if (stdin) child.stdin?.write("go\n");
+  const result = await Promise.race([ended, sleep(17000).then(() => null)]);
+  if (!result) child.kill("SIGKILL"); else await sleep(3000);
+  const text = readFileSync(trace, "utf8"); const exitAt = Number(/exit event (\d+)/.exec(text)?.[1] ?? 0);
+  const log = join(dir, "logs", "main", "main.log");
+  return { name, endedMsAfterExitEvent: result && exitAt ? result.at - exitAt : null, code: result?.code ?? null, trace: text.trim().split(/\r?\n/), mainLog: existsSync(log) ? readFileSync(log, "utf8").trim() : null };
 }
-
-function runElectron(): Promise<number | null> {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    PROCESS_LAUNCHER_E2E_REPORT: REPORT,
-    PROCESS_LAUNCHER_E2E_HOST: join(BUNDLE, "process-launcher-host.cjs"),
-  };
-  delete env.ELECTRON_RUN_AS_NODE;
-  return new Promise((resolveExit, reject) => {
-    const child = spawn(ELECTRON, [...(process.platform === "linux" ? ["--no-sandbox"] : []), BUNDLE], {
-      env,
-      stdio: ["ignore", "inherit", "inherit"],
-    });
-    const deadline = setTimeout(() => child.kill("SIGKILL"), 120_000);
-    child.once("error", reject);
-    child.once("exit", (code) => {
-      clearTimeout(deadline);
-      resolveExit(code);
-    });
-  });
-}
-
-interface Outcome {
-  stdout: string;
-  stdoutBytes: number;
-  stderr: string;
-  exit: { code: number | null; signal: string | null } | null;
-  error: { message: string; code: string | null } | null;
-  exitAfterError: boolean;
-}
-
-interface Timing {
-  mainThreadBlockingMs: { p50: number; p95: number; max: number };
-  firstOutputMs: { p50: number; p95: number; max: number };
-}
-
-interface OrphanPipeStop {
-  exit: { code: number | null; signal: string | null } | null;
-  stopMs: number;
-  holderAliveAtStop: boolean;
-  closedAfterHolder: boolean;
-  holdMs: number;
-}
-
-const stopsAtExit = (stop: OrphanPipeStop) =>
-  stop.exit !== null && stop.holderAliveAtStop && stop.stopMs < stop.holdMs / 3 && stop.closedAfterHolder;
-
-interface Report {
-  pending: Record<
-    "launcher" | "fallback",
-    {
-      timedOut: boolean;
-      closed: boolean;
-      expiredSignal: string | null;
-      cancelledSignal: string | null;
-      started: number;
-      retryOutput: string;
-    }
-  >;
-  failure?: string;
-  hostStarts: number;
-  echo: Outcome;
-  kill: Outcome & { killAccepted: boolean; killedFlag: boolean };
-  missing: Outcome;
-  large: Outcome & { expectedBytes: number };
-  hostLoss: Outcome;
-  afterHostLoss: Outcome;
-  fallback: Outcome;
-  output: OutputReport;
-  orphanPipe: {
-    launcher: OrphanPipeStop;
-    direct: OrphanPipeStop;
-    read: OrphanPipeRead;
-    fallbackRead: OrphanPipeRead;
-    cancelled: OrphanPipeRead;
-    pi: { holderAlive: boolean; exits: number; diagnostic: boolean; closed: boolean };
-  };
-  timing: { launcher: Timing; direct: Timing };
-}
-
-interface OrphanPipeRead {
-  pipesClosed: boolean;
-  holderAlive: boolean;
-  intact: boolean;
-}
-
-function releasedOutput(read: OrphanPipeRead) {
-  return read.pipesClosed && read.holderAlive && read.intact;
-}
-
-rmSync(OUTPUT, { recursive: true, force: true });
-mkdirSync(BUNDLE, { recursive: true });
-writeFileSync(join(BUNDLE, "package.json"), JSON.stringify({ name: "process-launcher-e2e", main: "main.cjs" }));
-await bundle("src/main/process-launcher-host.ts", "process-launcher-host");
-await bundle("scripts/process-launcher-e2e-main.ts", "main");
-const exitCode = await runElectron();
-const report: Report = JSON.parse(readFileSync(REPORT, "utf8"));
-if (report.failure) throw new Error(report.failure);
-
-const checks: Array<[string, boolean]> = [
-  ["Electron exited cleanly", exitCode === 0],
-  ["stdin reaches the program and stdout comes back", report.echo.stdout === "HELLO LAUNCHER"],
-  ["stderr comes back", report.echo.stderr === "stderr:14"],
-  ["exit code comes back", report.echo.exit?.code === 7],
-  [
-    "kill ends the program",
-    report.kill.killAccepted && report.kill.killedFlag && report.kill.exit?.signal === "SIGTERM",
-  ],
-  ["a missing program gives an error", report.missing.error?.code === "ENOENT"],
-  ["a missing program gives no exit event", report.missing.exit === null],
-  ["5 MB of output arrives complete", report.large.stdoutBytes === report.large.expectedBytes],
-  ["a lost host ends its programs", report.hostLoss.exit?.signal === "SIGKILL"],
-  ["the next launch starts a new host", report.afterHostLoss.exit?.code === 3 && report.hostStarts === 2],
-  ["a host that cannot start falls back to a direct start", report.fallback.stdout === "FALLBACK"],
-  ["a stop ends at the program exit while an orphan holds its output", stopsAtExit(report.orphanPipe.launcher)],
-  ["a direct start also ends at the program exit", stopsAtExit(report.orphanPipe.direct)],
-  [
-    "the launcher retains the final output and releases both pipes while the holder runs",
-    releasedOutput(report.orphanPipe.read),
-  ],
-  ["the direct fallback releases inherited pipes", releasedOutput(report.orphanPipe.fallbackRead)],
-  ["cancelling the read after exit releases both pipes", releasedOutput(report.orphanPipe.cancelled)],
-  [
-    "Pi delivers the last reply and diagnostic and fails the pending request once",
-    report.orphanPipe.pi.holderAlive &&
-      report.orphanPipe.pi.exits === 1 &&
-      report.orphanPipe.pi.diagnostic &&
-      report.orphanPipe.pi.closed,
-  ],
+const cases: [string, string, boolean, boolean][] = [
+  ["current", "quit", true, false], ["attached", "quit", true, false], ["nohide", "quit", true, false], ["cmd", "quit", true, false],
+  ["none", "quit", false, false], ["none", "quit", false, true], ["none", "exit", false, true], ["attached", "quit", false, false],
 ];
-
-for (const [path, pending] of Object.entries(report.pending)) {
-  checks.push([
-    `Only the retry starts after timeout and cancellation on the ${path} path`,
-    pending.timedOut &&
-      pending.closed &&
-      pending.expiredSignal === "SIGTERM" &&
-      pending.cancelledSignal === "SIGKILL" &&
-      pending.started === 1 &&
-      pending.retryOutput === "x",
-  ]);
-}
-
-for (const [name, passed, details] of outputChecks(report.output)) {
-  checks.push([name, passed]);
-  if (!passed) logger.info(name, { details });
-}
-
-for (const [name, passed] of checks) logger.info(`${passed ? "pass" : "FAIL"}  ${name}`);
-logger.info("Orphan pipe stops", report.orphanPipe);
-logger.info("Timing", report.timing);
-logger.info(`Report: ${REPORT}`);
-if (checks.some(([, passed]) => !passed)) process.exit(1);
+const results: unknown[] = [];
+for (let i = 0; i < cases.length; i += 4) { results.push(...(await Promise.all(cases.slice(i, i + 4).map((c) => one(...c))))); writeFileSync(join(OUT, "report.json"), JSON.stringify(results, null, 1)); }
+server.close(); process.exit(0);

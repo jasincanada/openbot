@@ -24,7 +24,7 @@ const WINDOWS_WATCHDOG_ENV = {
 const WINDOWS_WATCHDOG_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   `try { $process = Get-Process -Id $env:${WINDOWS_WATCHDOG_ENV.pid}; $null = $process.Handle } catch { exit 0 }`,
-  `if ($process.StartTime -gt (Get-Date $env:${WINDOWS_WATCHDOG_ENV.exitedAt})) { exit 0 }`,
+  `if ($process.StartTime.ToUniversalTime() -gt (Get-Date $env:${WINDOWS_WATCHDOG_ENV.exitedAt}).ToUniversalTime()) { exit 0 }`,
   `Wait-Process -InputObject $process -Timeout $env:${WINDOWS_WATCHDOG_ENV.limit} -ErrorAction SilentlyContinue`,
   "if ($process.HasExited) { exit 0 }",
   "try { Stop-Process -InputObject $process -Force } catch { exit 0 }",
