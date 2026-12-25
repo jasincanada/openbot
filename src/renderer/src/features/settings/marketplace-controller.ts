@@ -1698,7 +1698,7 @@ export function createMarketplaceController(
   let t3Adding = false;
   let t3AccessUrl: string | null = null;
   const t3CodeRowAt = (app: MarketplacePluginApp, url: string) =>
-    heldApps(app).find((row) => withoutMcpAccountFragment(row.url) === url) ?? heldApp(app);
+    heldApps(app).find((row) => sameSignInAddress(withoutMcpAccountFragment(row.url), url));
   const t3CodeAddresses = () =>
     t3CodePlugin(t3CodeUrl())
       .apps.flatMap(heldApps)
@@ -1761,7 +1761,8 @@ export function createMarketplaceController(
     });
     const plugin = localizedPlugin(t3CodePlugin(url), t);
     const [app] = plugin.apps;
-    const accountId = t3Adding && app ? t3CodeAccountId() : null;
+    const atNewAddress = app !== undefined && heldApp(app) !== undefined && !t3CodeRowAt(app, url);
+    const accountId = t3Adding || atNewAddress ? t3CodeAccountId() : null;
     const installed =
       app && accountId
         ? await addPluginAccount(plugin, app, { id: accountId, steps: t3Connect.steps })
